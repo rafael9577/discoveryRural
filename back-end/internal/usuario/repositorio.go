@@ -38,9 +38,9 @@ func NovoRepositorioUsuariosSQL(db *sql.DB) *RepositorioUsuariosSQL {
 func (r *RepositorioUsuariosSQL) Criar(ctx context.Context, n NovoUsuario) (*Usuario, error) {
 	u := Usuario{NomeUsuario: n.NomeUsuario, Email: n.Email, CPF: n.CPF}
 	err := r.db.QueryRowContext(ctx,
-		"INSERT INTO usuarios (nome_usuario, cpf, email, senha_hash) VALUES (?, ?, ?, ?) RETURNING id, data_criacao, reputacao",
+		"INSERT INTO usuarios (nome_usuario, cpf, email, senha_hash) VALUES (?, ?, ?, ?) RETURNING id, data_criacao, reputacao, xp, nivel",
 		n.NomeUsuario, n.CPF, n.Email, n.SenhaHash,
-	).Scan(&u.ID, &u.DataCriacao, &u.Reputacao)
+	).Scan(&u.ID, &u.DataCriacao, &u.Reputacao, &u.XP, &u.Nivel)
 	if err != nil {
 		return nil, traduzirErroCriacao(err)
 	}
@@ -70,9 +70,9 @@ func (r *RepositorioUsuariosSQL) BuscarCredencial(ctx context.Context, identific
 	var u Usuario
 	var hash string
 	err := r.db.QueryRowContext(ctx,
-		"SELECT id, nome_usuario, cpf, email, data_criacao, reputacao, senha_hash FROM usuarios WHERE "+coluna+" = ?",
+		"SELECT id, nome_usuario, cpf, email, data_criacao, reputacao, xp, nivel, senha_hash FROM usuarios WHERE "+coluna+" = ?",
 		identificador,
-	).Scan(&u.ID, &u.NomeUsuario, &u.CPF, &u.Email, &u.DataCriacao, &u.Reputacao, &hash)
+	).Scan(&u.ID, &u.NomeUsuario, &u.CPF, &u.Email, &u.DataCriacao, &u.Reputacao, &u.XP, &u.Nivel, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", nil
 	}
@@ -114,11 +114,11 @@ func (r *RepositorioSessoesSQL) Criar(ctx context.Context, tokenHash string, usu
 func (r *RepositorioSessoesSQL) BuscarUsuario(ctx context.Context, tokenHash string, agora int64) (*Usuario, error) {
 	var u Usuario
 	err := r.db.QueryRowContext(ctx, `
-		SELECT u.id, u.nome_usuario, u.cpf, u.email, u.data_criacao, u.reputacao
+		SELECT u.id, u.nome_usuario, u.cpf, u.email, u.data_criacao, u.reputacao, u.xp, u.nivel
 		FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
 		WHERE s.token_hash = ? AND s.expira_em > ?`,
 		tokenHash, agora,
-	).Scan(&u.ID, &u.NomeUsuario, &u.CPF, &u.Email, &u.DataCriacao, &u.Reputacao)
+	).Scan(&u.ID, &u.NomeUsuario, &u.CPF, &u.Email, &u.DataCriacao, &u.Reputacao, &u.XP, &u.Nivel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
