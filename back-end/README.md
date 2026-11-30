@@ -27,6 +27,7 @@ internal/
   limitador/                limitador de taxa por IP (janela deslizante)
   animal/                   modelo, validação, imagem, repositório, serviço, handler
   avistamento/              modelo, repositório, serviço, handler
+  compartilhar/             cartão JPG do avistamento para redes sociais (renderizador, serviço, handler)
   usuario/                  modelo, CPF, senha/token, repositório, serviço, handler
   web/                      página administrativa embutida (pagina.html) e 404 em JSON
 docs/API.md                 contrato da API para o front

@@ -11,12 +11,14 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/joho/godotenv"
 
 	"discoveryrural/internal/animal"
 	"discoveryrural/internal/avistamento"
 	"discoveryrural/internal/banco"
+	"discoveryrural/internal/compartilhar"
 	"discoveryrural/internal/config"
 	"discoveryrural/internal/httpx"
 	"discoveryrural/internal/limitador"
@@ -71,6 +73,13 @@ func executar() error {
 
 	servicoAvistamentos := avistamento.NovoServico(repoAvistamentos, servicoAnimais)
 
+	servicoCompartilhar := compartilhar.NovoServico(
+		servicoAvistamentos,
+		servicoAnimais,
+		compartilhar.NovoRenderizadorJPEG(),
+		carregarFuso(),
+	)
+
 	// Usuários
 	servicoUsuarios, err := usuario.NovoServico(
 		usuario.NovoRepositorioUsuariosSQL(db),
@@ -90,6 +99,7 @@ func executar() error {
 		animal.NovoHandler(servicoAnimais, admin),
 		avistamento.NovoHandler(servicoAvistamentos, limitador.Novo(1, 10*time.Second), ip),
 		usuario.NovoHandler(servicoUsuarios, admin, limitador.Novo(10, 5*time.Minute), ip),
+		compartilhar.NovoHandler(servicoCompartilhar, limitador.Novo(20, time.Minute), ip),
 		web.NovoHandler(),
 	}
 	for _, m := range modulos {
@@ -123,4 +133,11 @@ func executar() error {
 		return srv.Shutdown(fim)
 	}
 	return nil
+}
+
+func carregarFuso() *time.Location {
+	if fuso, err := time.LoadLocation("America/Recife"); err == nil {
+		return fuso
+	}
+	return time.FixedZone("BRT", -3*60*60)
 }

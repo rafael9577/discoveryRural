@@ -36,6 +36,7 @@
 |---|---|
 | `POST /api/avistamento` | 1 a cada 10 s |
 | `POST /api/users/register` e `POST /api/users/login` (somados) | 10 a cada 5 min |
+| `GET /api/avistamento/compartilhar` | 20 por minuto |
 
 Ao receber **429**, mostre a mensagem e tente de novo depois.
 
@@ -180,6 +181,20 @@ Opcional: `?animal_id=1`.
 ```
 Cada ponto é **`[longitude, latitude]`** (ordem GeoJSON; cuidado ao usar em bibliotecas que esperam lat/lng).
 Animais sem relatos aparecem com lista vazia. Máximo de 1000 linhas. Erros: `400`, `404` (com `animal_id`).
+
+### `GET /api/avistamento/compartilhar?id=57` — imagem para redes sociais
+Gera o cartão "Acabei de avistar!" do avistamento e responde `image/jpeg` (1199×1312). O `id` é o devolvido
+por `POST /api/avistamento`. Nenhuma credencial é exigida.
+
+O cartão traz: nome popular e nome científico do animal, local de referência (`local_nome`; se estiver vazio,
+as coordenadas), horário do avistamento em horário de Recife (ex.: `15h42`) e a foto da espécie.
+
+Erros: `400` (id ausente/inválido), `404` ("Avistamento não encontrado" ou "Animal não encontrado"), `429`
+(20 por minuto por IP), `500`. Os erros continuam em JSON (`{"erro": "..."}`); só o sucesso é imagem.
+
+```js
+const url = `${BASE}/api/avistamento/compartilhar?id=${id}`;
+```
 
 ---
 
