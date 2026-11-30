@@ -9,6 +9,8 @@ type Usuario struct {
 	Email       string  `json:"email"`
 	DataCriacao string  `json:"data_criacao"`
 	Reputacao   float64 `json:"reputacao"`
+	XP          int     `json:"xp"`
+	Nivel       int     `json:"nivel"`
 }
 
 // Cadastro é o corpo do registro.

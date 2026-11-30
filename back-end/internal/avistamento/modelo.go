@@ -1,6 +1,8 @@
 // Package avistamento trata dos relatos de avistamento de animais.
 package avistamento
 
+import "discoveryrural/internal/gamificacao"
+
 // LimitePontos é o máximo de linhas retornadas nas consultas de pontos.
 const LimitePontos = 1000
 
@@ -14,6 +16,8 @@ type Ponto struct {
 type Avistamento struct {
 	ID        int      `json:"id"`
 	AnimalID  int      `json:"animal_id"`
+	UsuarioID *int64   `json:"usuario_id,omitempty"`
+	Status    string   `json:"status"`
 	Latitude  float64  `json:"latitude"`
 	Longitude float64  `json:"longitude"`
 	Precisao  *float64 `json:"precisao"`
@@ -24,6 +28,7 @@ type Avistamento struct {
 // Entrada é o corpo aceito no registro de um novo avistamento.
 type Entrada struct {
 	AnimalID  int      `json:"animal_id"`
+	UsuarioID *int64   `json:"usuario_id,omitempty"`
 	Latitude  *float64 `json:"latitude"`
 	Longitude *float64 `json:"longitude"`
 	Precisao  *float64 `json:"precisao"`
@@ -33,6 +38,7 @@ type Entrada struct {
 // Novo é um avistamento já validado, pronto para ser persistido.
 type Novo struct {
 	AnimalID  int
+	UsuarioID *int64
 	Latitude  float64
 	Longitude float64
 	Precisao  *float64
@@ -41,8 +47,22 @@ type Novo struct {
 
 // Criado é a resposta do registro.
 type Criado struct {
-	ID       int64 `json:"id"`
-	AnimalID int   `json:"animal_id"`
+	ID          int64                  `json:"id"`
+	AnimalID    int                    `json:"animal_id"`
+	Gamificacao *gamificacao.Resultado `json:"gamificacao,omitempty"`
+}
+
+// ValidacaoEntrada é o corpo usado por pesquisadores/admins para validar ou reprovar um avistamento.
+type ValidacaoEntrada struct {
+	ID     int64  `json:"id"`
+	Motivo string `json:"motivo,omitempty"`
+}
+
+// ResultadoValidacao devolve o novo status e o impacto de XP/conquistas.
+type ResultadoValidacao struct {
+	ID          int64                  `json:"id"`
+	Status      string                 `json:"status"`
+	Gamificacao *gamificacao.Resultado `json:"gamificacao,omitempty"`
 }
 
 // Grupo reúne os pontos [longitude, latitude] de um animal.

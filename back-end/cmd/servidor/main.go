@@ -1,14 +1,15 @@
-// Comando servidor: ponto de entrada e "raiz de composição" da aplicação.
-// É o único lugar que conhece todas as implementações concretas e as liga
-// umas às outras (injeção de dependências).
 package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
 	"errors"
 	"log"
 	"net/http"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -20,6 +21,7 @@ import (
 	"discoveryrural/internal/banco"
 	"discoveryrural/internal/compartilhar"
 	"discoveryrural/internal/config"
+	"discoveryrural/internal/gamificacao"
 	"discoveryrural/internal/httpx"
 	"discoveryrural/internal/limitador"
 	"discoveryrural/internal/usuario"
@@ -57,6 +59,13 @@ func executar() error {
 	// Infraestrutura compartilhada
 	admin := httpx.NovoAdmin(cfg.ChaveAdmin)
 	ip := httpx.ExtratorIP{ConfiarProxy: cfg.ConfiarProxy}
+	autenticar := autenticarSessao(db)
+
+	// Gamificação
+	servicoGamificacao := gamificacao.NovoServico(db, gamificacao.CatalogoPadrao())
+	if err := servicoGamificacao.SincronizarCatalogo(ctx); err != nil {
+		return err
+	}
 
 	// Avistamentos
 	repoAvistamentos := avistamento.NovoRepositorioSQL(db)
@@ -72,6 +81,10 @@ func executar() error {
 	}
 
 	servicoAvistamentos := avistamento.NovoServico(repoAvistamentos, servicoAnimais)
+	servicoAvistamentos.ConfigurarGamificacao(db, servicoGamificacao)
+
+	handlerAvistamentos := avistamento.NovoHandler(servicoAvistamentos, limitador.Novo(1, 10*time.Second), ip)
+	handlerAvistamentos.ConfigurarGamificacao(admin, autenticar)
 
 	servicoCompartilhar := compartilhar.NovoServico(
 		servicoAvistamentos,
@@ -95,9 +108,11 @@ func executar() error {
 
 	// Rotas
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/users/me/gamificacao", servicoGamificacao.HandlerPerfil(autenticar))
+
 	modulos := []httpx.Registravel{
 		animal.NovoHandler(servicoAnimais, admin),
-		avistamento.NovoHandler(servicoAvistamentos, limitador.Novo(1, 10*time.Second), ip),
+		handlerAvistamentos,
 		usuario.NovoHandler(servicoUsuarios, admin, limitador.Novo(10, 5*time.Minute), ip),
 		compartilhar.NovoHandler(servicoCompartilhar, limitador.Novo(20, time.Minute), ip),
 		web.NovoHandler(),
@@ -133,6 +148,31 @@ func executar() error {
 		return srv.Shutdown(fim)
 	}
 	return nil
+}
+
+func autenticarSessao(db *sql.DB) func(*http.Request) (int64, bool) {
+	return func(r *http.Request) (int64, bool) {
+		auth := strings.TrimSpace(r.Header.Get("Authorization"))
+		if !strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+			return 0, false
+		}
+		token := strings.TrimSpace(auth[7:])
+		if token == "" {
+			return 0, false
+		}
+		sum := sha256.Sum256([]byte(token))
+		hash := hex.EncodeToString(sum[:])
+
+		var usuarioID int64
+		err := db.QueryRowContext(r.Context(),
+			`SELECT usuario_id FROM sessoes WHERE token_hash = ? AND expira_em > ?`,
+			hash, time.Now().Unix(),
+		).Scan(&usuarioID)
+		if err != nil || usuarioID <= 0 {
+			return 0, false
+		}
+		return usuarioID, true
+	}
 }
 
 func carregarFuso() *time.Location {
