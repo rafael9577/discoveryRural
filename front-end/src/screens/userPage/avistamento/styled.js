@@ -220,4 +220,33 @@ export default StyleSheet.create({
         marginLeft: 5,
         marginBottom: 15,
     },
+
+    mapStatusBadge: {
+        position: 'absolute',
+        top: 50,
+        alignSelf: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 18,
+        borderRadius: 20,
+        borderWidth: 1.5,
+        borderColor: '#FFFFFF',
+    },
+    mapStatusValid: {
+        backgroundColor: '#2E7D32',
+    },
+    mapStatusInvalid: {
+        backgroundColor: '#C62828',
+    },
+    mapStatusText: {
+        color: '#FFFFFF',
+        fontWeight: 'bold',
+        fontSize: 14,
+    },
+    markerOut: {
+        backgroundColor: '#8E8E93',
+    },
+    confirmMapButtonDisabled: {
+        backgroundColor: '#607D8B',
+        opacity: 0.75,
+    },    
 });

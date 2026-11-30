@@ -1,13 +1,22 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { View, Text, TouchableOpacity, TextInput, Modal, ActivityIndicator, Alert, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
-import MapView from "react-native-maps";
+// polygon desenha o contorno do campus e provider_google garante os recursos do google maps
+import MapView, { Polygon, PROVIDER_GOOGLE } from "react-native-maps";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
 
 import style from "./styled";
 import { listarAnimais, registrarAvistamento } from "../../../../services/API";
+// importa as coordenadas da ufrpe sede e as funcoes que travam a camera e validam o ponto
+import {
+  CENTRO_UFRPE,
+  POLIGONO_UFRPE_SEDE,
+  LIMITES_CAMERA_UFRPE,
+  pontoDentroDaUFRPE,
+  restringirCentroCamera,
+} from "../../../utils/ufrpeLimites";
 
 const mensagemErro = (err) => {
   const msg = err?.message || "";
@@ -19,18 +28,21 @@ const mensagemErro = (err) => {
 
 export default () => {
   const navigation = useNavigation();
+  // referencia para controlar a camera do mapa (travar bordas e puxar de volta)
+  const mapRef = useRef(null);
 
   const [animais, setAnimais] = useState([]);
   const [erroAnimais, setErroAnimais] = useState(false);
   const [animalId, setAnimalId] = useState(null);
   const [descricao, setDescricao] = useState("");
   
-   
   const [coordenadas, setCoordenadas] = useState(null);
   const [mapaVisivel, setMapaVisivel] = useState(false);
-  const [regiaoMapa, setRegiaoMapa] = useState(null);
+  // inicia a regiao do mapa ja centralizada na ufrpe sede
+  const [regiaoMapa, setRegiaoMapa] = useState(CENTRO_UFRPE);
+  // guarda se o pino central esta dentro (true) ou fora (false) do poligono do campus
+  const [dentroDaArea, setDentroDaArea] = useState(true);
 
- 
   const [loading, setLoading] = useState(false);
   const [obtendoLocalizacao, setObtendoLocalizacao] = useState(false);
 
@@ -51,32 +63,84 @@ export default () => {
 
   const solicitarPermissaoLocalizacao = async () => {
     setObtendoLocalizacao(true);
-    let { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert("Permissão negada", "Precisamos de acesso à localização para marcar a ocorrência.");
-      setObtendoLocalizacao(false);
-      return;
-    }
+    try {
+      let { status } = await Location.requestForegroundPermissionsAsync();
+      // se negar permissao, abre no centro da ufrpe
+      if (status !== 'granted') {
+        setRegiaoMapa(CENTRO_UFRPE);
+        setDentroDaArea(true);
+        return;
+      }
 
-    let location = await Location.getCurrentPositionAsync({});
-    const coordAtual = {
-      latitude: location.coords.latitude,
-      longitude: location.coords.longitude,
-      latitudeDelta: 0.005,
-      longitudeDelta: 0.005,
-    };
-    setRegiaoMapa(coordAtual);
-    setObtendoLocalizacao(false);
+      let location = await Location.getCurrentPositionAsync({});
+      const { latitude, longitude } = location.coords;
+
+      // so usa o gps atual se o usuario estiver dentro da ufrpe; senao, abre no centro do campus
+      if (pontoDentroDaUFRPE(latitude, longitude)) {
+        setRegiaoMapa({
+          latitude,
+          longitude,
+          latitudeDelta: 0.005,
+          longitudeDelta: 0.005,
+        });
+      } else {
+        setRegiaoMapa(CENTRO_UFRPE);
+      }
+      setDentroDaArea(true);
+    } catch (err) {
+      setRegiaoMapa(CENTRO_UFRPE);
+      setDentroDaArea(true);
+    } finally {
+      setObtendoLocalizacao(false);
+    }
   };
 
   const abrirMapa = () => {
-    if (!regiaoMapa) {
-      solicitarPermissaoLocalizacao();
-    }
+    // se ja marcou um ponto antes, reabre nele; senao, usa a posicao inicial
+    const base = coordenadas
+      ? { ...coordenadas, latitudeDelta: 0.005, longitudeDelta: 0.005 }
+      : regiaoMapa || CENTRO_UFRPE;
+    setRegiaoMapa(base);
+    // verifica se o ponto inicial esta dentro da ufrpe antes de abrir o modal
+    setDentroDaArea(pontoDentroDaUFRPE(base.latitude, base.longitude));
     setMapaVisivel(true);
   };
 
+  // atualiza a coordenada e verifica em tempo real se o pino esta dentro do poligono enquanto arrasta
+  const aoMoverMapa = (region) => {
+    setRegiaoMapa(region);
+    setDentroDaArea(pontoDentroDaUFRPE(region.latitude, region.longitude));
+  };
+
+  // quando solta o dedo do mapa, checa se a camera escapou do retangulo limite e puxa de volta
+  const aoFinalizarMovimentoMapa = (region) => {
+    const foraLat =
+      region.latitude < LIMITES_CAMERA_UFRPE.southWest.latitude ||
+      region.latitude > LIMITES_CAMERA_UFRPE.northEast.latitude;
+    const foraLng =
+      region.longitude < LIMITES_CAMERA_UFRPE.southWest.longitude ||
+      region.longitude > LIMITES_CAMERA_UFRPE.northEast.longitude;
+
+    if (foraLat || foraLng) {
+      const corrigida = restringirCentroCamera(region, LIMITES_CAMERA_UFRPE);
+      mapRef.current?.animateToRegion(corrigida, 250);
+      aoMoverMapa(corrigida);
+      return;
+    }
+
+    aoMoverMapa(region);
+  };
+
   const confirmarLocalizacao = () => {
+    // bloqueia a confirmacao se o pino estiver fora do contorno da ufrpe
+    if (!pontoDentroDaUFRPE(regiaoMapa.latitude, regiaoMapa.longitude)) {
+      Alert.alert(
+        "Fora da UFRPE Sede",
+        "Mova o marcador para dentro da área delimitada do campus antes de confirmar."
+      );
+      return;
+    }
+
     setCoordenadas({
       latitude: regiaoMapa.latitude,
       longitude: regiaoMapa.longitude,
@@ -87,6 +151,12 @@ export default () => {
   const salvarOcorrencia = async () => {
     if (!animalId || !coordenadas) {
       Alert.alert("Atenção", "Escolha o animal e marque o local.");
+      return;
+    }
+
+    // dupla verificacao antes de enviar para a api
+    if (!pontoDentroDaUFRPE(coordenadas.latitude, coordenadas.longitude)) {
+      Alert.alert("Local inválido", "As coordenadas precisam estar dentro da UFRPE Sede.");
       return;
     }
 
@@ -178,11 +248,9 @@ export default () => {
         </View>
       </View>
 
-
       <TouchableOpacity style={style.submitButton} onPress={salvarOcorrencia} disabled={loading}>
         <Text style={style.submitButtonText}>Gravar Ocorrência</Text>
       </TouchableOpacity>
-
 
       {loading && (
         <View style={style.centerContainer}>
@@ -191,21 +259,47 @@ export default () => {
         </View>
       )}
 
-
       <Modal visible={mapaVisivel} animationType="slide" transparent={false}>
         <View style={style.mapContainer}>
-          {regiaoMapa && (
-            <MapView
-              style={style.map}
-              initialRegion={regiaoMapa}
-              onRegionChangeComplete={(region) => setRegiaoMapa(region)}
-              showsUserLocation={true}
+          <MapView
+            ref={mapRef}
+            provider={PROVIDER_GOOGLE}
+            style={style.map}
+            initialRegion={regiaoMapa}
+            // trava o zoom minimo e maximo para nao mostrar o mapa-mundi
+            minZoomLevel={15}
+            maxZoomLevel={20}
+            // assim que o mapa carrega, aplica a caixa invisivel que trava o arrasto
+            onMapReady={() =>
+              mapRef.current?.setMapBoundaries(
+                LIMITES_CAMERA_UFRPE.northEast,
+                LIMITES_CAMERA_UFRPE.southWest
+              )
+            }
+            onRegionChange={aoMoverMapa}
+            onRegionChangeComplete={aoFinalizarMovimentoMapa}
+            showsUserLocation={true}
+          >
+            {/* desenha o contorno da ufrpe e muda de verde para vermelho se o pino sair */}
+            <Polygon
+              coordinates={POLIGONO_UFRPE_SEDE}
+              strokeColor={dentroDaArea ? "#2E7D32" : "#FF3B30"}
+              fillColor={dentroDaArea ? "rgba(46, 125, 50, 0.14)" : "rgba(255, 59, 48, 0.14)"}
+              strokeWidth={2.5}
             />
-          )}
+          </MapView>
+
+          {/* selo no topo avisando se o pino esta dentro ou fora da area permitida */}
+          <View style={[style.mapStatusBadge, dentroDaArea ? style.mapStatusValid : style.mapStatusInvalid]}>
+            <Text style={style.mapStatusText}>
+              {dentroDaArea ? "Dentro da UFRPE Sede" : "Fora dos limites da UFRPE Sede"}
+            </Text>
+          </View>
           
+          {/* pino fixo no centro; fica cinza quando sai da ufrpe */}
           <View style={style.fixedMarker}>
-            <View style={style.markerDot} />
-            <View style={style.markerStick} />
+            <View style={[style.markerDot, !dentroDaArea && style.markerOut]} />
+            <View style={[style.markerStick, !dentroDaArea && style.markerOut]} />
           </View>
 
           <View style={style.mapFooter}>
@@ -213,7 +307,11 @@ export default () => {
               <Text style={style.cancelMapButtonText}>Cancelar</Text>
             </TouchableOpacity>
             
-            <TouchableOpacity style={style.confirmMapButton} onPress={confirmarLocalizacao}>
+            {/* botao de confirmar fica apagado visualmente quando esta fora da area */}
+            <TouchableOpacity
+              style={[style.confirmMapButton, !dentroDaArea && style.confirmMapButtonDisabled]}
+              onPress={confirmarLocalizacao}
+            >
               <Text style={style.confirmMapButtonText}>Confirmar Local</Text>
             </TouchableOpacity>
           </View>

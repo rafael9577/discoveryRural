@@ -1,12 +1,21 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { View, Text, TouchableOpacity, Switch, ScrollView, ActivityIndicator } from 'react-native';
 
-import MapView, { Marker, Heatmap, PROVIDER_GOOGLE } from 'react-native-maps';
+// polygon desenha o contorno da ufrpe no mapa
+import MapView, { Marker, Heatmap, Polygon, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { styles } from './styled';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { listarAnimais, listarAvistamentos } from '../../../../services/API';
+// importa as coordenadas da ufrpe sede e as funcoes que travam a camera
+import {
+  CENTRO_UFRPE,
+  POLIGONO_UFRPE_SEDE,
+  LIMITES_CAMERA_UFRPE,
+  LIMITES_CAMERA_COM_UPA,
+  restringirCentroCamera,
+} from '../../../utils/ufrpeLimites';
 
 const HOSPITAIS_MOCK = [
   { id: 'h1', nome: 'Hospital Preencha 1', latitude: -8.029605, longitude: -34.957707 },
@@ -14,6 +23,8 @@ const HOSPITAIS_MOCK = [
 
 export default () => {
   const navigation = useNavigation();
+  // referencia para controlar a camera do mapa (travar bordas e puxar de volta)
+  const mapRef = useRef(null);
   
   const avistamento = () => {
     navigation.navigate("avistamento");
@@ -31,6 +42,12 @@ export default () => {
   const [erro, setErro] = useState(null);
 
   const [animaisSelecionados, setAnimaisSelecionados] = useState({});
+
+  // define a caixa limite da camera (estica um pouco ao sul se a upa estiver ligada)
+  const aplicarLimitesCamera = (comUpa) => {
+    const limites = comUpa ? LIMITES_CAMERA_COM_UPA : LIMITES_CAMERA_UFRPE;
+    mapRef.current?.setMapBoundaries(limites.northEast, limites.southWest);
+  };
 
   const carregar = useCallback(async () => {
     try {
@@ -60,6 +77,8 @@ export default () => {
   const definirMostrarHospitais = (valor) => {
     hospitaisRef.current = valor;
     setMostrarHospitais(valor);
+    // atualiza os limites da camera sempre que liga ou desliga a upa
+    aplicarLimitesCamera(valor);
   };
 
   const toggleHospitais = (valor) => {
@@ -77,6 +96,17 @@ export default () => {
   const toggleAnimal = (id) => {
     if (!animaisSelecionados[id]) definirMostrarHospitais(false);
     setAnimaisSelecionados(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  // quando solta o dedo do mapa, checa se a camera saiu da caixa limite e puxa de volta
+  const handleRegionChangeComplete = (region) => {
+    const limites = mostrarHospitais ? LIMITES_CAMERA_COM_UPA : LIMITES_CAMERA_UFRPE;
+    const foraLat = region.latitude < limites.southWest.latitude || region.latitude > limites.northEast.latitude;
+    const foraLng = region.longitude < limites.southWest.longitude || region.longitude > limites.northEast.longitude;
+
+    if (foraLat || foraLng) {
+      mapRef.current?.animateToRegion(restringirCentroCamera(region, limites), 250);
+    }
   };
 
   const nomeDoAnimal = {};
@@ -138,15 +168,25 @@ export default () => {
       {/* AREA PRINCIPAL DO MAPA */}
       <View style={styles.mapContainer}>
         <MapView
+          ref={mapRef}
           provider={PROVIDER_GOOGLE}
           style={styles.map}
-          initialRegion={{
-            latitude: -8.0142, 
-            longitude: -34.9511, 
-            latitudeDelta: 0.015,
-            longitudeDelta: 0.012, 
-          }}
+          // abre o mapa ja centralizado na ufrpe sede
+          initialRegion={CENTRO_UFRPE}
+          // trava o zoom minimo (14 com upa, 15 so no campus) para nao mostrar o mapa-mundi
+          minZoomLevel={mostrarHospitais ? 14 : 15}
+          maxZoomLevel={20}
+          // aplica a trava de arrasto assim que o mapa termina de carregar
+          onMapReady={() => aplicarLimitesCamera(mostrarHospitais)}
+          onRegionChangeComplete={handleRegionChangeComplete}
         >
+          {/* contorno do perímetro da ufrpe sede */}
+          <Polygon
+            coordinates={POLIGONO_UFRPE_SEDE}
+            strokeColor="#2E7D32"
+            fillColor="rgba(46, 125, 50, 0.10)"
+            strokeWidth={2}
+          />
 
           {!mapaDeCalorAtivo && !mostrarHospitais && dadosFiltrados.map(a => (
             <Marker
