@@ -129,4 +129,30 @@ export default StyleSheet.create({
     fontWeight: "bold",
     fontSize: 16,
   },
+
+  paginacaoContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 20,
+    paddingVertical: 10,
+  },
+  paginacaoBotao: {
+    backgroundColor: "#268596",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: '#1B5E20',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paginacaoBotaoDesativado: {
+    opacity: 0.4,
+  },
+  paginacaoTexto: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
 });

@@ -118,7 +118,7 @@ export default () => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea}>
       
       <View style={styles.header}>
         <View style={styles.headerSpacer} />

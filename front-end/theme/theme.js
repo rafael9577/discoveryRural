@@ -2,7 +2,7 @@ import { StyleSheet } from "react-native";
 
 export default StyleSheet.create({
     safeArea: {
-        backgroundColor: "#0A5133",
+        backgroundColor: "black",
         flex: 1,
         justifyContent: 'center',
         alignItems: "center"

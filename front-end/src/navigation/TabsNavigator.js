@@ -3,18 +3,15 @@ import { useNavigation } from "@react-navigation/native";
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context'; // Importado para corrigir o bug dos botões
 
-import sair from '../screens/userPage/sair';
+import profile from '../screens/userPage/profile';
 import busca from "../screens/userPage/informacao";
 import emergencia from '../screens/userPage/emergencia';
 import mapa from '../screens/userPage/mapa';
 
 const tabs = createBottomTabNavigator();
 
-const TelaVazia = () => null;
 
-export default () => {
-    const navigation = useNavigation();
-    
+export default () => {    
     const insets = useSafeAreaInsets(); 
 
     return (
@@ -50,8 +47,6 @@ export default () => {
                         iconName = 'settings';
                     } else if (route.name === 'busca') {
                         iconName = 'search';
-                    } else if (route.name === 'sair') {
-                        iconName = 'log-out';
                     } else if (route.name === 'prevenção') {
                         iconName = 'alert-octagon';
                     } else if (route.name === 'mapa') {
@@ -62,26 +57,9 @@ export default () => {
             })}
         >
             <tabs.Screen name='prevenção' component={emergencia} />
-            <tabs.Screen name='mapa' component={mapa}/>
-            <tabs.Screen name='busca' component={busca}/>
-            
-            <tabs.Screen 
-                name='sair' 
-                component={TelaVazia} 
-                listeners={{
-                    tabPress: async (e) => {
-                        e.preventDefault(); 
-                        try {
-                            await sair();     
-                        } catch (error) {
-                            console.log("Erro ao sair:", error);
-                        } finally {
-
-                            navigation.replace("login");
-                        }
-                    },
-                }}
-            />
+            <tabs.Screen name='mapa' component={mapa} />
+            <tabs.Screen name='busca' component={busca} />
+            <tabs.Screen name='profile' component={profile} />
         </tabs.Navigator>
     );
 };

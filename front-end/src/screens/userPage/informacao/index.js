@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { View, Text, TouchableOpacity, TextInput, Image, ActivityIndicator, FlatList, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -7,11 +7,16 @@ import { Feather } from '@expo/vector-icons';
 import styles from "./styled";
 import { listarAnimais } from "../../../../services/API"; 
 
+// quantidade de animais exibidos por página
+const ANIMAIS_POR_PAGINA = 5;
+
 export default () => {
   const [animais, setAnimais] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [buscaTexto, setBuscaTexto] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const listaRef = useRef(null);
   
   const navigation = useNavigation();
 
@@ -40,6 +45,22 @@ export default () => {
 
     return nome.includes(termo) || descricao.includes(termo);
   });
+
+  // paginação (no máximo ANIMAIS_POR_PAGINA itens por vez)
+  const totalPaginas = Math.max(1, Math.ceil(animaisFiltrados.length / ANIMAIS_POR_PAGINA));
+  const paginaAtual = Math.min(pagina, totalPaginas);
+  const inicio = (paginaAtual - 1) * ANIMAIS_POR_PAGINA;
+  const animaisDaPagina = animaisFiltrados.slice(inicio, inicio + ANIMAIS_POR_PAGINA);
+
+  const irParaPagina = (nova) => {
+    setPagina(Math.min(Math.max(nova, 1), totalPaginas));
+    listaRef.current?.scrollToOffset({ offset: 0, animated: false });
+  };
+
+  const aoDigitarBusca = (texto) => {
+    setBuscaTexto(texto);
+    setPagina(1); // nova busca volta para a primeira página
+  };
 
   const renderCardItem = ({ item }) => (
     <TouchableOpacity
@@ -80,7 +101,7 @@ export default () => {
             placeholder="Busca por nome ou espécie..." 
             placeholderTextColor="#5E6737"
             value={buscaTexto}                
-            onChangeText={setBuscaTexto}      
+            onChangeText={aoDigitarBusca}
             autoCapitalize="none"
           />
         </View>
@@ -101,11 +122,41 @@ export default () => {
       ) : (
         <View style={{ flex: 1, width: "100%", marginTop: 10 }}>
           <FlatList
-            data={animaisFiltrados}
+            ref={listaRef}
+            data={animaisDaPagina}
             keyExtractor={(item, index) => item.id ? item.id.toString() : index.toString()}
             renderItem={renderCardItem}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 20 }}
+            ListFooterComponent={
+              animaisFiltrados.length > ANIMAIS_POR_PAGINA ? (
+                <View style={styles.paginacaoContainer}>
+                  <TouchableOpacity
+                    style={[styles.paginacaoBotao, paginaAtual === 1 && styles.paginacaoBotaoDesativado]}
+                    onPress={() => irParaPagina(paginaAtual - 1)}
+                    disabled={paginaAtual === 1}
+                    accessibilityRole="button"
+                    accessibilityLabel="Página anterior"
+                  >
+                    <Feather name="chevron-left" size={22} color="#FFFFFF" />
+                  </TouchableOpacity>
+
+                  <Text style={styles.paginacaoTexto}>
+                    Página {paginaAtual} de {totalPaginas}
+                  </Text>
+
+                  <TouchableOpacity
+                    style={[styles.paginacaoBotao, paginaAtual === totalPaginas && styles.paginacaoBotaoDesativado]}
+                    onPress={() => irParaPagina(paginaAtual + 1)}
+                    disabled={paginaAtual === totalPaginas}
+                    accessibilityRole="button"
+                    accessibilityLabel="Próxima página"
+                  >
+                    <Feather name="chevron-right" size={22} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+              ) : null
+            }
             ListEmptyComponent={
               <View style={styles.centerContainer}>
                 <Text style={styles.emptyText}>Nenhum animal encontrado.</Text>

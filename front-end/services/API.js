@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
-// Sem barra no final: os caminhos já começam com "/"
+
 const API_URL = 'https://discoveryrural.onrender.com';
 const USERS_URL = API_URL;
 const FAUNA_URL = API_URL;
@@ -36,6 +36,15 @@ export async function cadastrar({ nome_usuario, cpf, email, senha }) {
   return data.usuario;
 }
 
+export async function me({ token }) {
+  const data = await chamar(USERS_URL, '/api/users/me', {
+    method: 'POST',
+    body: { token },
+  });
+  await SecureStore.setItemAsync('token', data.token);
+  return data.usuario;
+}
+
 export async function UserSingIn(identificador, senha) {
   const data = await chamar(USERS_URL, '/api/users/login', {
     method: 'POST',
@@ -56,12 +65,13 @@ export async function usuarioAtual() {
   }
 }
 
-export async function sair() {
+export async function sair(navigation) {
   try {
     await chamar(USERS_URL, '/api/users/logout', { method: 'POST', auth: true });
   } finally {
     await SecureStore.deleteItemAsync('token');
   }
+  navigation.replace('login');
 }
 
 function comUrlCompleta(animal) {
