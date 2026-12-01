@@ -14,6 +14,7 @@ type Repositorio interface {
 	Inserir(ctx context.Context, n Novo) (int64, error)
 	Linhas(ctx context.Context, animalID, limite int) ([]Linha, error)
 	PontosPorAnimal(ctx context.Context, animalID, limite int) (map[int][]Ponto, error)
+	ListarPorUsuario(ctx context.Context, usuarioID int64, limite, offset int) ([]RegistroUsuario, error)
 }
 
 // RepositorioSQL implementa Repositorio sobre database/sql.
@@ -149,4 +150,35 @@ func (r *RepositorioSQL) PontosPorAnimal(ctx context.Context, animalID, limite i
 		return nil, falha.Interno("Erro ao consultar avistamentos", err)
 	}
 	return pontos, nil
+}
+
+func (r *RepositorioSQL) ListarPorUsuario(ctx context.Context, usuarioID int64, limite, offset int) ([]RegistroUsuario, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT r.id, r.animal_id, a.nome_popular, COALESCE(r.status, 'pendente'),
+		       r.local_nome, r.latitude, r.longitude, r.data_hora,
+		       COALESCE((SELECT SUM(x.pontos) FROM xp_transacoes x
+		                 WHERE x.avistamento_id = r.id AND x.usuario_id = r.usuario_id), 0)
+		FROM relatos r JOIN animais a ON a.id = r.animal_id
+		WHERE r.usuario_id = ?
+		ORDER BY r.id DESC LIMIT ? OFFSET ?`, usuarioID, limite, offset)
+	if err != nil {
+		return nil, falha.Interno("Erro ao consultar histórico", err)
+	}
+	defer rows.Close()
+
+	lista := []RegistroUsuario{}
+	for rows.Next() {
+		var x RegistroUsuario
+		var local, data sql.NullString
+		if err := rows.Scan(&x.ID, &x.AnimalID, &x.Animal, &x.Status, &local,
+			&x.Latitude, &x.Longitude, &data, &x.XPGanho); err != nil {
+			return nil, falha.Interno("Erro ao consultar histórico", err)
+		}
+		x.LocalNome, x.DataHora = local.String, data.String
+		lista = append(lista, x)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, falha.Interno("Erro ao consultar histórico", err)
+	}
+	return lista, nil
 }

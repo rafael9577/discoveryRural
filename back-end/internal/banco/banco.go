@@ -88,6 +88,17 @@ var esquema = []string{
 		FOREIGN KEY (usuario_id) REFERENCES usuarios(id),
 		FOREIGN KEY (conquista_codigo) REFERENCES conquistas(codigo)
 	)`,
+	`CREATE TABLE IF NOT EXISTS solicitacoes_pesquisador (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		usuario_id INTEGER NOT NULL,
+		instituicao TEXT NOT NULL,
+		comprovante TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','aprovada','rejeitada')),
+		data_criacao DATETIME DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+	)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS ux_solic_pendente
+		ON solicitacoes_pesquisador (usuario_id) WHERE status = 'pendente'`,
 }
 
 var backfillGamificacao = []string{
@@ -127,6 +138,7 @@ func Migrar(ctx context.Context, db *sql.DB) error {
 	}{
 		{"usuarios", "xp", "INTEGER NOT NULL DEFAULT 0"},
 		{"usuarios", "nivel", "INTEGER NOT NULL DEFAULT 1"},
+		{"usuarios", "papel", "TEXT NOT NULL DEFAULT 'usuario'"},
 		{"relatos", "usuario_id", "INTEGER"},
 		{"relatos", "status", "TEXT NOT NULL DEFAULT 'pendente'"},
 	}

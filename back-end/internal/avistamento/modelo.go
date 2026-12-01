@@ -6,6 +6,19 @@ import "discoveryrural/internal/gamificacao"
 // LimitePontos é o máximo de linhas retornadas nas consultas de pontos.
 const LimitePontos = 1000
 
+// RegistroUsuario é uma linha do histórico de avistamentos de um usuário.
+type RegistroUsuario struct {
+	ID        int64   `json:"id"`
+	AnimalID  int     `json:"animal_id"`
+	Animal    string  `json:"animal"`
+	Status    string  `json:"status"`
+	LocalNome string  `json:"local_nome"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	DataHora  string  `json:"data_hora"`
+	XPGanho   int     `json:"xp_ganho"`
+}
+
 // Ponto é uma coordenada de avistamento.
 type Ponto struct {
 	Longitude float64 `json:"longitude"`

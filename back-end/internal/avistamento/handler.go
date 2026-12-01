@@ -67,6 +67,7 @@ func (h *Handler) registrar(w http.ResponseWriter, r *http.Request) {
 		httpx.EscreverFalha(w, err)
 		return
 	}
+	in.UsuarioID = nil
 	if h.autenticar != nil {
 		if uid, ok := h.autenticar(r); ok && uid > 0 {
 			in.UsuarioID = &uid
@@ -86,7 +87,13 @@ func (h *Handler) validar(w http.ResponseWriter, r *http.Request) {
 		httpx.EscreverFalha(w, err)
 		return
 	}
-	res, err := h.servico.Validar(r.Context(), in.ID)
+
+	var moderador int64
+	if h.autenticar != nil {
+		moderador, _ = h.autenticar(r)
+	}
+
+	res, err := h.servico.Validar(r.Context(), in.ID, moderador)
 	if err != nil {
 		httpx.EscreverFalha(w, err)
 		return
@@ -100,7 +107,13 @@ func (h *Handler) reprovar(w http.ResponseWriter, r *http.Request) {
 		httpx.EscreverFalha(w, err)
 		return
 	}
-	res, err := h.servico.Reprovar(r.Context(), in.ID, in.Motivo)
+
+	var moderador int64
+	if h.autenticar != nil {
+		moderador, _ = h.autenticar(r) // 0 quando a chamada veio só pela ADMIN_KEY
+	}
+
+	res, err := h.servico.Reprovar(r.Context(), in.ID, in.Motivo, moderador)
 	if err != nil {
 		httpx.EscreverFalha(w, err)
 		return

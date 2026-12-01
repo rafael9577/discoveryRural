@@ -106,6 +106,21 @@ func executar() error {
 		log.Printf("aviso: não foi possível limpar sessões expiradas: %v", err)
 	}
 
+	// RF011: usuário logado com papel de admin também passa nas rotas de administrador.
+	admin.ViaSessao = func(r *http.Request) bool {
+		u, _, err := servicoUsuarios.Autenticar(r.Context(), r.Header.Get("Authorization"))
+		return err == nil && u.Papel == usuario.PapelAdmin
+	}
+
+	// RF010 e RF011: perfil consolidado e solicitação de privilégios.
+	privilegios := usuario.NovoPrivilegios(servicoUsuarios, usuario.NovoRepositorioPrivilegiosSQL(db))
+	handlerPerfil := usuario.NovoHandlerPerfil(servicoUsuarios, privilegios, admin,
+		func(ctx context.Context, id int64) (any, error) { return servicoGamificacao.Perfil(ctx, id) },
+		func(ctx context.Context, id int64, limite, offset int) (any, error) {
+			return servicoAvistamentos.ListarPorUsuario(ctx, id, limite, offset)
+		},
+	)
+
 	// Rotas
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/users/me/gamificacao", servicoGamificacao.HandlerPerfil(autenticar))
@@ -116,6 +131,7 @@ func executar() error {
 		usuario.NovoHandler(servicoUsuarios, admin, limitador.Novo(10, 5*time.Minute), ip),
 		compartilhar.NovoHandler(servicoCompartilhar, limitador.Novo(20, time.Minute), ip),
 		web.NovoHandler(),
+		handlerPerfil,
 	}
 	for _, m := range modulos {
 		m.Registrar(mux)

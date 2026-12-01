@@ -11,6 +11,7 @@ type Usuario struct {
 	Reputacao   float64 `json:"reputacao"`
 	XP          int     `json:"xp"`
 	Nivel       int     `json:"nivel"`
+	Papel       string  `json:"papel"`
 }
 
 // Cadastro é o corpo do registro.

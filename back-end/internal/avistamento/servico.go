@@ -85,7 +85,7 @@ func (s *Servico) Registrar(ctx context.Context, in Entrada) (*Criado, error) {
 }
 
 // Validar marca um relato como validado pelo pesquisador e concede +30 XP extras.
-func (s *Servico) Validar(ctx context.Context, avistamentoID int64) (*ResultadoValidacao, error) {
+func (s *Servico) Validar(ctx context.Context, avistamentoID, moderadorID int64) (*ResultadoValidacao, error) {
 	if avistamentoID <= 0 {
 		return nil, falha.Validacao("id inválido")
 	}
@@ -110,6 +110,9 @@ func (s *Servico) Validar(ctx context.Context, avistamentoID int64) (*ResultadoV
 		return nil, falha.Interno("Erro ao consultar avistamento", err)
 	}
 	if status == gamificacao.StatusReprovado {
+		if moderadorID > 0 && usuarioID.Valid && usuarioID.Int64 == moderadorID {
+			return nil, falha.Validacao("Você não pode moderar o seu próprio avistamento")
+		}
 		return nil, falha.Validacao("Avistamento já foi reprovado e estornado")
 	}
 
@@ -135,7 +138,7 @@ func (s *Servico) Validar(ctx context.Context, avistamentoID int64) (*ResultadoV
 }
 
 // Reprovar marca um relato como reprovado e estorna o XP obtido por ele.
-func (s *Servico) Reprovar(ctx context.Context, avistamentoID int64, motivo string) (*ResultadoValidacao, error) {
+func (s *Servico) Reprovar(ctx context.Context, avistamentoID int64, motivo string, moderadorID int64) (*ResultadoValidacao, error) {
 	if avistamentoID <= 0 {
 		return nil, falha.Validacao("id inválido")
 	}
@@ -156,6 +159,10 @@ func (s *Servico) Reprovar(ctx context.Context, avistamentoID int64, motivo stri
 	}
 	if err != nil {
 		return nil, falha.Interno("Erro ao consultar avistamento", err)
+	}
+
+	if moderadorID > 0 && usuarioID.Valid && usuarioID.Int64 == moderadorID {
+		return nil, falha.Validacao("Você não pode moderar o seu próprio avistamento")
 	}
 
 	if _, err := tx.ExecContext(ctx, `UPDATE relatos SET status = ? WHERE id = ?`, gamificacao.StatusReprovado, avistamentoID); err != nil {
@@ -236,4 +243,9 @@ func validar(in Entrada) (Novo, error) {
 		Precisao:  in.Precisao,
 		LocalNome: local,
 	}, nil
+}
+
+//Anti-autovalidação.
+func (s *Servico) ListarPorUsuario(ctx context.Context, usuarioID int64, limite, offset int) ([]RegistroUsuario, error) {
+	return s.repo.ListarPorUsuario(ctx, usuarioID, limite, offset)
 }

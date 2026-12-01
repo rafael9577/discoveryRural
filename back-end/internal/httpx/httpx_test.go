@@ -60,3 +60,13 @@ func TestExtratorIP(t *testing.T) {
 		t.Errorf("com proxy confiável: %q", got)
 	}
 }
+
+func TestAdminViaSessao(t *testing.T) {
+	a := NovoAdmin("") // sem chave configurada
+	a.ViaSessao = func(*http.Request) bool { return true }
+	w := httptest.NewRecorder()
+	a.Exigir(ok)(w, httptest.NewRequest(http.MethodPost, "/", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("admin por sessão deveria passar, veio %d", w.Code)
+	}
+}
