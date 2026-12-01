@@ -47,14 +47,11 @@ func executar() error {
 	ctx, parar := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer parar()
 
-	db, err := banco.Abrir(cfg.DSN())
+	db, err := abrirBanco(ctx, cfg.DSN())
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	if err := banco.Migrar(ctx, db); err != nil {
-		return err
-	}
 
 	// Infraestrutura compartilhada
 	admin := httpx.NovoAdmin(cfg.ChaveAdmin)
@@ -85,13 +82,6 @@ func executar() error {
 
 	handlerAvistamentos := avistamento.NovoHandler(servicoAvistamentos, limitador.Novo(1, 10*time.Second), ip)
 	handlerAvistamentos.ConfigurarGamificacao(admin, autenticar)
-
-	servicoCompartilhar := compartilhar.NovoServico(
-		servicoAvistamentos,
-		servicoAnimais,
-		compartilhar.NovoRenderizadorJPEG(),
-		carregarFuso(),
-	)
 
 	// Usuários
 	servicoUsuarios, err := usuario.NovoServico(
@@ -129,7 +119,11 @@ func executar() error {
 		animal.NovoHandler(servicoAnimais, admin),
 		handlerAvistamentos,
 		usuario.NovoHandler(servicoUsuarios, admin, limitador.Novo(10, 5*time.Minute), ip),
-		compartilhar.NovoHandler(servicoCompartilhar, limitador.Novo(20, time.Minute), ip),
+		compartilhar.NovoHandler(
+			compartilhar.NovoServico(servicoAvistamentos, servicoAnimais, compartilhar.NovoRenderizadorJPEG(), carregarFuso()),
+			limitador.Novo(20, time.Minute),
+			ip,
+		),
 		web.NovoHandler(),
 		handlerPerfil,
 	}
@@ -137,43 +131,64 @@ func executar() error {
 		m.Registrar(mux)
 	}
 
-	srv := &http.Server{
-		Addr:              ":" + cfg.Porta,
-		Handler:           httpx.Observar(mux),
+	log.Println("Servidor rodando na porta " + cfg.Porta)
+	return servir(ctx, novoServidor(cfg.Porta, httpx.Observar(mux)))
+}
+
+func abrirBanco(ctx context.Context, dsn string) (*sql.DB, error) {
+	db, err := banco.Abrir(dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := banco.Migrar(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+func novoServidor(porta string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              ":" + porta,
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
+}
 
+func servir(ctx context.Context, srv *http.Server) error {
 	erros := make(chan error, 1)
-	go func() {
-		log.Println("Servidor rodando na porta " + cfg.Porta)
-		erros <- srv.ListenAndServe()
-	}()
+	go func() { erros <- srv.ListenAndServe() }()
 
 	select {
 	case err := <-erros:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return err
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
 		}
+		return err
 	case <-ctx.Done():
 		log.Println("encerrando servidor...")
 		fim, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancelar()
 		return srv.Shutdown(fim)
 	}
-	return nil
+}
+
+func tokenBearer(cabecalho string) (string, bool) {
+	cabecalho = strings.TrimSpace(cabecalho)
+	if len(cabecalho) < 7 || !strings.EqualFold(cabecalho[:7], "bearer ") {
+		return "", false
+	}
+	token := strings.TrimSpace(cabecalho[7:])
+	return token, token != ""
 }
 
 func autenticarSessao(db *sql.DB) func(*http.Request) (int64, bool) {
 	return func(r *http.Request) (int64, bool) {
-		auth := strings.TrimSpace(r.Header.Get("Authorization"))
-		if !strings.HasPrefix(strings.ToLower(auth), "bearer ") {
-			return 0, false
-		}
-		token := strings.TrimSpace(auth[7:])
-		if token == "" {
+		token, ok := tokenBearer(r.Header.Get("Authorization"))
+		if !ok {
 			return 0, false
 		}
 		sum := sha256.Sum256([]byte(token))
