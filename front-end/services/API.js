@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 
 
@@ -51,6 +52,13 @@ export async function UserSingIn(identificador, senha) {
     body: { identificador, senha },
   });
   await SecureStore.setItemAsync('token', data.token);
+
+  const dadosUsuario = {
+    nome: data.usuario.nome_usuario,
+    nivel: data.usuario.nivel,
+    xp: data.usuario.xp
+  } 
+  await AsyncStorage.setItem('@app:usuario', JSON.stringify(dadosUsuario));
   return data.usuario;
 }
 
