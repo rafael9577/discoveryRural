@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View, TouchableOpacity, ScrollView, Alert } from "react-native";
-import Text from "../../../../theme/components/Text";
+import Text from "../../../utils/Texto";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";

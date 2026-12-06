@@ -1,8 +1,8 @@
 import React from 'react';
 import { Text as RNText, StyleSheet } from 'react-native';
-import { useAcessibilidade } from '../context/AcessibilidadeContext';
+import { useAcessibilidade } from '../../theme/AcessibilidadeContext';
 
-export default function Texto({ style, ...props }) {
+export default function Text({ style, ...props }) {
   const { escala } = useAcessibilidade();
   const estiloResolvido = StyleSheet.flatten(style) || {};
   const tamanhoBase = estiloResolvido.fontSize || 14;

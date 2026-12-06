@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const CHAVE_STORAGE = '@app:escala_fonte';
 export const ESCALA_PADRAO = 1;
 export const ESCALA_MIN = 0.85;
-export const ESCALA_MAX = 1.4;
+export const ESCALA_MAX = 1.45;
 const PASSO = 0.1;
 
 const AcessibilidadeContext = createContext({

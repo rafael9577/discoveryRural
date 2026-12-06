@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { View, TouchableOpacity, TextInput, Modal, ActivityIndicator, Alert, ScrollView } from "react-native";
-import Text from "../../../../theme/components/Text";
+import Text from "../../../utils/Texto";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 // polygon desenha o contorno do campus e provider_google garante os recursos do google maps

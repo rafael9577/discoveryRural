@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { useAcessibilidade } from '../context/AcessibilidadeContext';
+import { useAcessibilidade } from './AcessibilidadeContext';
 
 export default function ControleFonte({ style }) {
   const {
@@ -51,7 +51,7 @@ export default function ControleFonte({ style }) {
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    bottom: 85,
+    bottom: 120,
     right: 16,
     flexDirection: 'row',
     alignItems: 'center',
