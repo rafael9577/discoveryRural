@@ -1,53 +1,191 @@
 import { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, Image } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { sair } from "../../../../services/API";
 import styled from "./styled";
 
-const userImage = "https://lh3.googleusercontent.com/rd-d/ALs6j_FN-LhDq-U3XLW2DKZfXWvMYXMxm_4Uwbg4BITSliZU_Zsxk5-0orxSOwqkgTP5htj4Yd86A1nzFCGaoxRu3f6u3Ea2Xp-JtmO1hbgNDqWgnbJX0Gvcsd_K21KBC-4nCvGyvojwIQBTJnDmwb9t6DNdF4yqXf7jHpSNkFXxUr3JwFKcmQAgCaf92MGuZaefvxl2bkueS-dRoqSkBMt1BRnsGwo13aUVPx6DPSCqibEhWhlg_VnzacIE-UdjZ__MEmiYDLW1KoWvbDHCN2LK45cwMqQi0jKp8ZNV3OQ6g5hy-z5UW7btIMf-K7J2Tp3D5endtyeBUr_13awatiF2XJ2VjBvvR6deEltivHMHTUltkbTi7eVHpl_JtrO60DiS2EuplH3KnA-V9EAQORhKw20x4nB_8mRabo4sbUq3gYeHHObpEn93f8WLWZDVOFbjbKyWaYnLWn40WxcnnB8kEovbuVq1aOhsKeZllfwCprSr9SVdhJZ4pc8hzyv-i4sxuUw7yo5LRV-4nDPQOhw0is5p9seJiKN41wrs6F2DKpdCMd6W9Zg_3rQJamjoodht8TxvAc_nAWSyCx7iPMbFaP_eKUd43ZXv1HY4kMXDKb3H3jEXemVDaUUaL2S8Fw2JzuyiLp8q-a8Rgwlk7WMp769zLLtVHObe8mdISwYsp9U6JcgFtWhsRYd0QM9WG0WL25lJHZRetUJWCJHnDrMhjYW8TXWD5SGpka-Hmdd34r-PL364ARGI9jF-dD7CEHUnCxa_itN8BsawPnP5AFA0zQPxzckjBPZXdiNMhVxuqpMXuu4XO6ObmNzgn3IzByy5T7S2iIhlajViXKieWf6hWcqNMdasC7ie5yGgrIo9_hQeqLRxpWH7Hb7oLztr29nMSXr_sO_7ouK5fpTIwcBDaipKfYQZc7tHgxYF-kwB3GNG-ta48q52p5vYfxtO8-weWpQ9f71VOFkG2kQbX8gUckkfBpDX5YJz9bvywiEpFA_CYLdElSf14uIs1ksTaQplA2JHODc0T5EThiSMDG_9_OrKlIanFQ1qrzc-SCcPaRSbO6XSzjgk4x8YOhnYfPd63yE7NG8An4G2cJ_DEacJQfBKxQqGxuCfLbF3MYS_Jl5yY3aGsvFVlgvYBSAUQBWCfNwLRnK_U2Hk1wbD2nZFbSq1K6upNGiJTOoujTHeWXccr1c=w1920-h945?auditContext=forDisplay";
-
-async function buscarUsuario() {
+async function buscarUsuarioLocal() {
     const json = await AsyncStorage.getItem("@app:usuario");
     return json ? JSON.parse(json) : null;
 }
 
+// Faixas de XP alinhadas com a gamificação do projeto (níveis 1 a 5)
+const METAS_XP = [0, 100, 250, 500, 1000];
+
+function calcularProgressoXP(xp) {
+    const valor = Number(xp) || 0;
+    const proximaMeta = METAS_XP.find((m) => valor < m);
+    if (!proximaMeta) {
+        return { percentual: 100, textoMeta: "Nível máximo" };
+    }
+    const idx = METAS_XP.indexOf(proximaMeta);
+    const base = METAS_XP[idx - 1] || 0;
+    const percentual = Math.min(100, Math.max(0, ((valor - base) / (proximaMeta - base)) * 100));
+    return { percentual, textoMeta: `${valor} / ${proximaMeta} XP` };
+}
+
+const CONQUISTAS_PLACEHOLDER = [
+    { id: "1", titulo: "1º Registro", desc: "Em breve" },
+    { id: "2", titulo: "Explorador", desc: "Em breve" },
+    { id: "3", titulo: "Catalogador", desc: "Em breve" },
+];
+
 export default () => {
     const navigation = useNavigation();
-    const [nomeUsuario, setNomeUsuario] = useState("sem usuario");
-    const [nivelUsuario, setNivelUsuario] = useState("0");
-    const [xpUsuario, setXpUsuario] = useState("");
-    
+    const [usuario, setUsuario] = useState({
+        nome: "Sem usuário",
+        nivel: 1,
+        xp: 0,
+        papel: "usuario",
+    });
+
     useEffect(() => {
-        buscarUsuario().then((usuario) => {
-            console.log(usuario)
-            if (usuario?.nome) {
-                setNomeUsuario(usuario.nome);
-            }
-            if (usuario?.nivel) {
-                setNivelUsuario(usuario.nivel);
-            }
-            if (usuario?.xp) {
-                setXpUsuario(usuario.xp);
-            }
+        buscarUsuarioLocal().then((dados) => {
+            if (!dados) return;
+            setUsuario({
+                nome: dados.nome || "Sem usuário",
+                nivel: dados.nivel != null ? dados.nivel : 1,
+                xp: dados.xp != null ? dados.xp : 0,
+                papel: dados.papel || "usuario",
+            });
         });
     }, []);
 
+    const inicial = (usuario.nome?.trim()?.[0] || "?").toUpperCase();
+    const ehPesquisador = usuario.papel === "admin" || usuario.papel === "pesquisador";
+    const { percentual, textoMeta } = calcularProgressoXP(usuario.xp);
+
+    function avisarPlaceholder(titulo) {
+        Alert.alert(titulo, "Esta funcionalidade ainda está em desenvolvimento e será conectada em breve.");
+    }
+
     return (
         <SafeAreaView style={styled.safeArea}>
-            <View style={styled.userView}>
-                <Image source={{ uri: userImage }} style={styled.iconUser} />
-                <View style={styled.userDescription}>
-                    <Text style={{ fontSize: 20, fontWeight: "bold", color: "white" }}>{nomeUsuario}</Text>
-                    <Text style={{ fontSize: 20, fontWeight: "bold", marginTop: 10, color: "white" }}>{nivelUsuario}</Text>
-                    <Text style={{ fontSize: 20, fontWeight: "bold", marginTop: 10, color: "white" }}>{xpUsuario}</Text>
-                </View>
-            </View>
+            <ScrollView contentContainerStyle={styled.container} showsVerticalScrollIndicator={false}>
+                {/* Cabeçalho do Usuário */}
+                <View style={styled.userCard}>
+                    <View style={styled.userHeader}>
+                        <View style={styled.avatarPlaceholder}>
+                            <Text style={styled.avatarText}>{inicial}</Text>
+                        </View>
 
-            <TouchableOpacity style={styled.logOutButton} onPress={() => sair(navigation)}>
-                <Text style={{ fontSize: 20, fontWeight: "bold" }}>Sair</Text>
-            </TouchableOpacity>
+                        <View style={styled.userInfo}>
+                            <Text style={styled.userName} numberOfLines={1}>
+                                {usuario.nome}
+                            </Text>
+                            <View style={styled.roleBadge}>
+                                <Text style={styled.roleBadgeText}>
+                                    {ehPesquisador ? "Pesquisador" : "Usuário padrão"}
+                                </Text>
+                            </View>
+                        </View>
+                    </View>
+
+                    {/* Nível e Barra de XP */}
+                    <View style={styled.xpSection}>
+                        <View style={styled.xpRow}>
+                            <Text style={styled.levelText}>Nível {usuario.nivel}</Text>
+                            <Text style={styled.xpText}>{textoMeta}</Text>
+                        </View>
+                        <View style={styled.xpBarBackground}>
+                            <View style={[styled.xpBarFill, { width: `${percentual}%` }]} />
+                        </View>
+                    </View>
+                </View>
+
+                {/* Resumo / Estatísticas (Placeholder) */}
+                <View style={styled.statsRow}>
+                    <View style={styled.statCard}>
+                        <Text style={styled.statValue}>--</Text>
+                        <Text style={styled.statLabel}>Avistamentos</Text>
+                    </View>
+                    <View style={styled.statCard}>
+                        <Text style={styled.statValue}>--</Text>
+                        <Text style={styled.statLabel}>Conquistas</Text>
+                    </View>
+                    <View style={styled.statCard}>
+                        <Text style={styled.statValue}>--</Text>
+                        <Text style={styled.statLabel}>Reputação</Text>
+                    </View>
+                </View>
+
+                {/* Área do Pesquisador (Placeholders das próximas funções) */}
+                <View style={styled.section}>
+                    <Text style={styled.sectionTitle}>Área do pesquisador</Text>
+
+                    {/* TODO: conectar com solicitarPesquisador */}
+                    <TouchableOpacity
+                        style={styled.actionCard}
+                        activeOpacity={0.8}
+                        onPress={() => avisarPlaceholder("Solicitar acesso de pesquisador")}
+                    >
+                        <View style={styled.actionTextGroup}>
+                            <Text style={styled.actionTitle}>Quero ser pesquisador</Text>
+                            <Text style={styled.actionSubtitle}>
+                                Envie sua instituição e comprovante para avaliação
+                            </Text>
+                        </View>
+                        <View style={styled.soonBadge}>
+                            <Text style={styled.soonBadgeText}>Em breve</Text>
+                        </View>
+                    </TouchableOpacity>
+
+                    {/* TODO: exibir apenas para pesquisadores e conectar com criarAnimal */}
+                    <TouchableOpacity
+                        style={[styled.actionCard, styled.actionCardMuted]}
+                        activeOpacity={0.8}
+                        onPress={() => avisarPlaceholder("Cadastrar novo animal")}
+                    >
+                        <View style={styled.actionTextGroup}>
+                            <Text style={styled.actionTitle}>Cadastrar nova espécie</Text>
+                            <Text style={styled.actionSubtitle}>
+                                Exclusivo para pesquisadores aprovados
+                            </Text>
+                        </View>
+                        <View style={styled.soonBadge}>
+                            <Text style={styled.soonBadgeText}>Em breve</Text>
+                        </View>
+                    </TouchableOpacity>
+                </View>
+
+                {/* Conquistas (Placeholder) */}
+                <View style={styled.section}>
+                    <Text style={styled.sectionTitle}>Conquistas</Text>
+                    <View style={styled.achievementsRow}>
+                        {CONQUISTAS_PLACEHOLDER.map((item) => (
+                            <View key={item.id} style={styled.achievementCard}>
+                                <View style={styled.achievementCircle} />
+                                <Text style={styled.achievementTitle} numberOfLines={1}>
+                                    {item.titulo}
+                                </Text>
+                                <Text style={styled.achievementDesc}>{item.desc}</Text>
+                            </View>
+                        ))}
+                    </View>
+                </View>
+
+                {/* Histórico de Avistamentos (Placeholder) */}
+                <View style={styled.section}>
+                    <Text style={styled.sectionTitle}>Meus avistamentos</Text>
+                    <View style={styled.emptyBox}>
+                        <Text style={styled.emptyTitle}>Histórico em construção</Text>
+                        <Text style={styled.emptySubtitle}>
+                            Seus registros de fauna aparecerão listados aqui.
+                        </Text>
+                    </View>
+                </View>
+
+                {/* Botão Sair */}
+                <TouchableOpacity
+                    style={styled.logOutButton}
+                    activeOpacity={0.8}
+                    onPress={() => sair(navigation)}
+                >
+                    <Text style={styled.logOutText}>Sair da conta</Text>
+                </TouchableOpacity>
+            </ScrollView>
         </SafeAreaView>
     );
 };
