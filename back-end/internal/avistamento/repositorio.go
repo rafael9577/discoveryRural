@@ -12,10 +12,9 @@ import (
 type Repositorio interface {
 	BuscarPorID(ctx context.Context, id int) (*Avistamento, error)
 	Inserir(ctx context.Context, n Novo) (int64, error)
-	// Linhas devolve animais com seus pontos; animalID 0 = todos.
 	Linhas(ctx context.Context, animalID, limite int) ([]Linha, error)
-	// PontosPorAnimal devolve os pontos agrupados por animal; animalID 0 = todos.
 	PontosPorAnimal(ctx context.Context, animalID, limite int) (map[int][]Ponto, error)
+	ListarPorUsuario(ctx context.Context, usuarioID int64, limite, offset int) ([]RegistroUsuario, error)
 }
 
 // RepositorioSQL implementa Repositorio sobre database/sql.
@@ -27,11 +26,13 @@ func NovoRepositorioSQL(db *sql.DB) *RepositorioSQL { return &RepositorioSQL{db:
 
 func (r *RepositorioSQL) BuscarPorID(ctx context.Context, id int) (*Avistamento, error) {
 	var a Avistamento
+	var usuarioID sql.NullInt64
+	var status sql.NullString
 	var precisao sql.NullFloat64
 	var local, dataHora sql.NullString
 	err := r.db.QueryRowContext(ctx,
-		"SELECT animal_id, latitude, longitude, precisao, local_nome, data_hora FROM relatos WHERE id = ?", id,
-	).Scan(&a.AnimalID, &a.Latitude, &a.Longitude, &precisao, &local, &dataHora)
+		"SELECT animal_id, usuario_id, COALESCE(status, 'pendente'), latitude, longitude, precisao, local_nome, data_hora FROM relatos WHERE id = ?", id,
+	).Scan(&a.AnimalID, &usuarioID, &status, &a.Latitude, &a.Longitude, &precisao, &local, &dataHora)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, falha.NaoEncontrado("Avistamento não encontrado")
 	}
@@ -39,8 +40,12 @@ func (r *RepositorioSQL) BuscarPorID(ctx context.Context, id int) (*Avistamento,
 		return nil, falha.Interno("Erro ao consultar avistamento", err)
 	}
 	a.ID = id
+	a.Status = status.String
 	a.LocalNome = local.String
 	a.DataHora = dataHora.String
+	if usuarioID.Valid {
+		a.UsuarioID = &usuarioID.Int64
+	}
 	if precisao.Valid {
 		a.Precisao = &precisao.Float64
 	}
@@ -48,6 +53,18 @@ func (r *RepositorioSQL) BuscarPorID(ctx context.Context, id int) (*Avistamento,
 }
 
 func (r *RepositorioSQL) Inserir(ctx context.Context, n Novo) (int64, error) {
+	return inserirRelato(ctx, r.db, n)
+}
+
+type executorSQL interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func inserirRelato(ctx context.Context, q executorSQL, n Novo) (int64, error) {
+	var usuarioID any
+	if n.UsuarioID != nil && *n.UsuarioID > 0 {
+		usuarioID = *n.UsuarioID
+	}
 	var precisao any
 	if n.Precisao != nil {
 		precisao = *n.Precisao
@@ -56,9 +73,9 @@ func (r *RepositorioSQL) Inserir(ctx context.Context, n Novo) (int64, error) {
 	if n.LocalNome != "" {
 		local = n.LocalNome
 	}
-	res, err := r.db.ExecContext(ctx,
-		"INSERT INTO relatos (animal_id, latitude, longitude, precisao, local_nome) VALUES (?, ?, ?, ?, ?)",
-		n.AnimalID, n.Latitude, n.Longitude, precisao, local,
+	res, err := q.ExecContext(ctx,
+		"INSERT INTO relatos (animal_id, usuario_id, status, latitude, longitude, precisao, local_nome) VALUES (?, ?, 'pendente', ?, ?, ?, ?)",
+		n.AnimalID, usuarioID, n.Latitude, n.Longitude, precisao, local,
 	)
 	if err != nil {
 		return 0, falha.Interno("Erro ao salvar avistamento", err)
@@ -67,12 +84,11 @@ func (r *RepositorioSQL) Inserir(ctx context.Context, n Novo) (int64, error) {
 	return id, nil
 }
 
-// Linhas faz o LEFT JOIN para que animais sem relatos também apareçam.
 func (r *RepositorioSQL) Linhas(ctx context.Context, animalID, limite int) ([]Linha, error) {
 	query := `
 		SELECT a.id, r.longitude, r.latitude
 		FROM animais a
-		LEFT JOIN relatos r ON r.animal_id = a.id`
+		LEFT JOIN relatos r ON r.animal_id = a.id AND COALESCE(r.status, 'pendente') <> 'reprovado'`
 	args := []any{}
 	if animalID > 0 {
 		query += " WHERE a.id = ?"
@@ -106,10 +122,10 @@ func (r *RepositorioSQL) Linhas(ctx context.Context, animalID, limite int) ([]Li
 }
 
 func (r *RepositorioSQL) PontosPorAnimal(ctx context.Context, animalID, limite int) (map[int][]Ponto, error) {
-	query := "SELECT animal_id, longitude, latitude FROM relatos"
+	query := "SELECT animal_id, longitude, latitude FROM relatos WHERE COALESCE(status, 'pendente') <> 'reprovado'"
 	args := []any{}
 	if animalID > 0 {
-		query += " WHERE animal_id = ?"
+		query += " AND animal_id = ?"
 		args = append(args, animalID)
 	}
 	query += " ORDER BY animal_id, id LIMIT ?"
@@ -134,4 +150,35 @@ func (r *RepositorioSQL) PontosPorAnimal(ctx context.Context, animalID, limite i
 		return nil, falha.Interno("Erro ao consultar avistamentos", err)
 	}
 	return pontos, nil
+}
+
+func (r *RepositorioSQL) ListarPorUsuario(ctx context.Context, usuarioID int64, limite, offset int) ([]RegistroUsuario, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT r.id, r.animal_id, a.nome_popular, COALESCE(r.status, 'pendente'),
+		       r.local_nome, r.latitude, r.longitude, r.data_hora,
+		       COALESCE((SELECT SUM(x.pontos) FROM xp_transacoes x
+		                 WHERE x.avistamento_id = r.id AND x.usuario_id = r.usuario_id), 0)
+		FROM relatos r JOIN animais a ON a.id = r.animal_id
+		WHERE r.usuario_id = ?
+		ORDER BY r.id DESC LIMIT ? OFFSET ?`, usuarioID, limite, offset)
+	if err != nil {
+		return nil, falha.Interno("Erro ao consultar histórico", err)
+	}
+	defer rows.Close()
+
+	lista := []RegistroUsuario{}
+	for rows.Next() {
+		var x RegistroUsuario
+		var local, data sql.NullString
+		if err := rows.Scan(&x.ID, &x.AnimalID, &x.Animal, &x.Status, &local,
+			&x.Latitude, &x.Longitude, &data, &x.XPGanho); err != nil {
+			return nil, falha.Interno("Erro ao consultar histórico", err)
+		}
+		x.LocalNome, x.DataHora = local.String, data.String
+		lista = append(lista, x)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, falha.Interno("Erro ao consultar histórico", err)
+	}
+	return lista, nil
 }

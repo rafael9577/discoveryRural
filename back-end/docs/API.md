@@ -15,6 +15,9 @@
 - **CORS:** a API **não** envia cabeçalhos CORS. Apps nativos/mobile funcionam normalmente; um front web em
   outro domínio será bloqueado pelo navegador até que o back-end adicione CORS (peça essa alteração).
 - **Imagens:** `imagem_url` é um caminho relativo — monte `URL_BASE + imagem_url`.
+- **Primeiro acesso lento:** o servidor no Render gratuito dorme quando fica ocioso, então a primeira
+  requisição depois de um tempo parado pode levar dezenas de segundos. Mostre um indicador de carregamento e evite
+  toques repetidos nos botões enquanto espera.
 
 ### Status HTTP
 
@@ -183,8 +186,8 @@ Cada ponto é **`[longitude, latitude]`** (ordem GeoJSON; cuidado ao usar em bib
 Animais sem relatos aparecem com lista vazia. Máximo de 1000 linhas. Erros: `400`, `404` (com `animal_id`).
 
 ### `GET /api/avistamento/compartilhar?id=57` — imagem para redes sociais
-Gera o cartão "Acabei de avistar!" do avistamento e responde `image/jpeg` (1199×1312). O `id` é o devolvido
-por `POST /api/avistamento`. Nenhuma credencial é exigida.
+Gera o cartão "Acabei de avistar!" do avistamento e responde `image/jpeg` (1199×1312, de 140 a 330 KB).
+Nenhuma credencial é exigida. A imagem é montada na hora e não fica guardada no servidor.
 
 O cartão traz: nome popular e nome científico do animal, local de referência (`local_nome`; se estiver vazio,
 as coordenadas), horário do avistamento em horário de Recife (ex.: `15h42`) e a foto da espécie.
@@ -192,9 +195,17 @@ as coordenadas), horário do avistamento em horário de Recife (ex.: `15h42`) e 
 Erros: `400` (id ausente/inválido), `404` ("Avistamento não encontrado" ou "Animal não encontrado"), `429`
 (20 por minuto por IP), `500`. Os erros continuam em JSON (`{"erro": "..."}`); só o sucesso é imagem.
 
-```js
-const url = `${BASE}/api/avistamento/compartilhar?id=${id}`;
-```
+**Fluxo no app (duas chamadas, uma depois da outra):**
+1. `POST /api/avistamento` → guarde o `id` da resposta (ex.: `57`).
+2. Pergunte ao usuário se quer compartilhar.
+3. Se sim, `GET /api/avistamento/compartilhar?id=57` com o `id` do passo 1.
+4. Baixe o JPG para um arquivo temporário e abra o menu de compartilhar do sistema com ele.
+
+O front não monta nem envia imagem: só pede o JPG pelo `id` e compartilha o arquivo recebido.
+
+Para prévia na tela, `<Image source={{ uri: URL_BASE + "/api/avistamento/compartilhar?id=57" }} />` funciona.
+Para compartilhar, é preciso baixar o arquivo (Expo SDK 58: `File.downloadFileAsync` do `expo-file-system`
+e `Sharing.shareAsync` do `expo-sharing`).
 
 ---
 
@@ -227,6 +238,10 @@ Cabeçalho `Authorization: Bearer <token>`. Resposta `200`: o objeto `usuario`. 
 
 ### `POST /api/users/logout`
 Cabeçalho `Authorization: Bearer <token>`. Resposta `200`: `{"ok": true}`. O token deixa de valer.
+
+O token vale 30 dias fixos a partir do login: não há limite por inatividade e o prazo não renova com o uso.
+Se o logout responder `401`, a sessão já não existe no servidor (por exemplo, o logout foi enviado duas vezes).
+Trate como sucesso: apague o token localmente e vá para o login.
 
 ### `POST /api/users/reputacao` *(admin)*
 ```json

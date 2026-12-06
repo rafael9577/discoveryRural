@@ -56,6 +56,10 @@ func TestValidar(t *testing.T) {
 	}
 }
 
+func (r *repoFalso) ListarPorUsuario(context.Context, int64, int, int) ([]RegistroUsuario, error) {
+	return nil, nil
+}
+
 func TestLocalNomeEhAparadoETruncado(t *testing.T) {
 	n, err := validar(Entrada{AnimalID: 1, Latitude: f64(0), Longitude: f64(0), LocalNome: "  " + strings.Repeat("é", 200) + "  "})
 	if err != nil {

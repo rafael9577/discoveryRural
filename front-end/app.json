@@ -16,7 +16,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.anonymous.frontend"
+      "package": "com.anonymous.frontend",
+      "config": { "googleMaps": { "apiKey": "AIzaSyCxlxxupypMpWliW90yQ3M_l8wFKWTNjII" } }
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -25,6 +26,11 @@
       "expo-secure-store",
       "expo-status-bar",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "06d99d9b-0490-4c68-a12e-e3fa883627f9"
+      }
+    }
   }
 }

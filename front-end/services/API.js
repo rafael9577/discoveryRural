@@ -51,14 +51,14 @@ export async function UserSingIn(identificador, senha) {
     method: 'POST',
     body: { identificador, senha },
   });
+  await SecureStore.setItemAsync('token', data.token);
 
-  if (data?.usuario) {
-    const dadosUsuario = {
-      nome: data.usuario.nome_usuario ?? 'Usuário',
-      email: data.usuario.email ?? null,
-      };
-    await AsyncStorage.setItem('@app:usuario', JSON.stringify(dadosUsuario));
-  }
+  const dadosUsuario = {
+    nome: data.usuario.nome_usuario,
+    nivel: data.usuario.nivel,
+    xp: data.usuario.xp
+  } 
+  await AsyncStorage.setItem('@app:usuario', JSON.stringify(dadosUsuario));
   return data.usuario;
 }
 

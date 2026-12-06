@@ -132,7 +132,7 @@ func (h *Handler) criar(w http.ResponseWriter, r *http.Request) {
 	if chave == "" {
 		chave = r.FormValue("admin_key")
 	}
-	if err := h.admin.Validar(chave); err != nil {
+	if err := h.admin.Permitir(r, chave); err != nil {
 		httpx.EscreverFalha(w, err)
 		return
 	}

@@ -27,6 +27,7 @@ export default () => {
             setLoading(true)
             try {
                 let reqLogin = await Api.UserSingIn(emailFild.trim().toLocaleLowerCase(), passowrdFild.trim())
+                console.log(reqLogin);
                 if (Object.keys(reqLogin)[0] == 'error') {
                     Toast.show({
                         type: 'error',
