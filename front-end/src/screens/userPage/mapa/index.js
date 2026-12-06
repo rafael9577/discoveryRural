@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useRef } from 'react';
-import { View, Text, TouchableOpacity, Switch, ScrollView, ActivityIndicator } from 'react-native';
+import { View, TouchableOpacity, Switch, ScrollView, ActivityIndicator } from 'react-native';
+import Text from "../../../../theme/components/Text";
 
 // polygon desenha o contorno da ufrpe no mapa
 import MapView, { Marker, Heatmap, Polygon, PROVIDER_GOOGLE } from 'react-native-maps';

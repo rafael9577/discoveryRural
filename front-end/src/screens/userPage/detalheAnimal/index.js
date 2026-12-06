@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, TouchableOpacity, Image, ScrollView, Modal, ActivityIndicator } from "react-native";
+import { View, TouchableOpacity, Image, ScrollView, Modal, ActivityIndicator } from "react-native";
+import Text from "../../../../theme/components/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 

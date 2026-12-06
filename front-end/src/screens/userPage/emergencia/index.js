@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, View, Text, TouchableOpacity, Linking } from 'react-native';
+import { ScrollView, View, TouchableOpacity, Linking } from 'react-native';
+import Text from "../../../../theme/components/Text";
 import { SafeAreaView } from 'react-native-safe-area-context'; // <-- Alterado para o safe-area-context
 import { styles } from './styled';
 
