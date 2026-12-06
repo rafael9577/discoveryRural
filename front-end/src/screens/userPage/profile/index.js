@@ -35,10 +35,11 @@ const CONQUISTAS_PLACEHOLDER = [
 export default () => {
     const navigation = useNavigation();
     const [usuario, setUsuario] = useState({
-        nome: "Sem usuário",
-        nivel: 1,
-        xp: 0,
         papel: "usuario",
+        nome: "Sem usuário",
+        nivel: 0,
+        xp: 0,
+        reputacao: 0,
     });
 
     useEffect(() => {
@@ -47,8 +48,9 @@ export default () => {
             setUsuario({
                 nome: dados.nome || "Sem usuário",
                 nivel: dados.nivel != null ? dados.nivel : 1,
-                xp: dados.xp != null ? dados.xp : 0,
+                reputacao: dados.reputacao != null ? dados.reputacao : 0,
                 papel: dados.papel || "usuario",
+                xp: dados.xp != null ? dados.xp : 1,
             });
         });
     }, []);
@@ -95,23 +97,19 @@ export default () => {
                     </View>
                 </View>
 
-                {/* Resumo / Estatísticas (Placeholder) */}
                 <View style={styled.statsRow}>
                     <View style={styled.statCard}>
-                        <Text style={styled.statValue}>--</Text>
-                        <Text style={styled.statLabel}>Avistamentos</Text>
+                        {/* o numero de avistamentos feitos pelo usuário */}
+                        <Text style={styled.statValue}>{usuario.avistamentos != null ? usuario.avistamentos : '--'}</Text>
                     </View>
                     <View style={styled.statCard}>
-                        <Text style={styled.statValue}>--</Text>
-                        <Text style={styled.statLabel}>Conquistas</Text>
+                        <Text style={styled.statValue}>{usuario.conquistas != null ? usuario.conquistas : '--'}</Text>
                     </View>
                     <View style={styled.statCard}>
-                        <Text style={styled.statValue}>--</Text>
-                        <Text style={styled.statLabel}>Reputação</Text>
+                        <Text style={styled.statValue}>{usuario.reputacao != null ? usuario.reputacao : '--'}</Text>
                     </View>
                 </View>
 
-                {/* Área do Pesquisador (Placeholders das próximas funções) */}
                 <View style={styled.section}>
                     <Text style={styled.sectionTitle}>Área do pesquisador</Text>
 
@@ -132,9 +130,9 @@ export default () => {
                         </View>
                     </TouchableOpacity>
 
-                    {/* TODO: exibir apenas para pesquisadores e conectar com criarAnimal */}
+                    {/* adicionar stiled para tornar transparente se não for adm 
                     <TouchableOpacity
-                        style={[styled.actionCard, styled.actionCardMuted]}
+                    style={[styled.actionCard, styled.actionCardMuted]} 
                         activeOpacity={0.8}
                         onPress={() => avisarPlaceholder("Cadastrar novo animal")}
                     >
@@ -148,8 +146,9 @@ export default () => {
                             <Text style={styled.soonBadgeText}>Em breve</Text>
                         </View>
                     </TouchableOpacity>
+                    */}
                 </View>
-
+                
                 {/* Conquistas (Placeholder) */}
                 <View style={styled.section}>
                     <Text style={styled.sectionTitle}>Conquistas</Text>
@@ -166,7 +165,7 @@ export default () => {
                     </View>
                 </View>
 
-                {/* Histórico de Avistamentos (Placeholder) */}
+                {/* Histórico de Avistamentos (Placeholder) 
                 <View style={styled.section}>
                     <Text style={styled.sectionTitle}>Meus avistamentos</Text>
                     <View style={styled.emptyBox}>
@@ -176,7 +175,8 @@ export default () => {
                         </Text>
                     </View>
                 </View>
-
+                */}
+                
                 {/* Botão Sair */}
                 <TouchableOpacity
                     style={styled.logOutButton}

@@ -52,11 +52,13 @@ export async function UserSingIn(identificador, senha) {
     body: { identificador, senha },
   });
   await SecureStore.setItemAsync('token', data.token);
+  await SecureStore.setItemAsync('userID', toString(data.usuario.id));
 
   const dadosUsuario = {
     nome: data.usuario.nome_usuario,
     nivel: data.usuario.nivel,
-    xp: data.usuario.xp
+    xp: data.usuario.xp,
+    reputacao: data.usuario.reputacao,
   } 
   await AsyncStorage.setItem('@app:usuario', JSON.stringify(dadosUsuario));
   return data.usuario;
@@ -76,8 +78,11 @@ export async function usuarioAtual() {
 export async function sair(navigation) {
   try {
     await chamar(USERS_URL, '/api/users/logout', { method: 'POST', auth: true });
+  } catch (e) {
+    console.log('Falha ao encerrar sessão no servidor:', e);
   } finally {
     await SecureStore.deleteItemAsync('token');
+    await AsyncStorage.removeItem('@app:usuario');
   }
   navigation.replace('login');
 }
@@ -126,8 +131,9 @@ export async function listarAvistamentos(animalId) {
 // POST /api/avistamento. Limite do servidor: 1 avistamento a cada 10 segundos por IP (erro 429).
 // local_nome aceita até 120 caracteres.
 export async function registrarAvistamento({ animal_id, latitude, longitude, precisao, local_nome }) {
-    return chamar(FAUNA_URL, '/api/avistamento', {
+  return chamar(FAUNA_URL, '/api/avistamento', {
     method: 'POST',
+    auth: true, 
     body: { animal_id, latitude, longitude, precisao, local_nome },
   });
 }

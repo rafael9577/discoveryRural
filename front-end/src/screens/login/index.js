@@ -1,4 +1,5 @@
-import { View, Text, TouchableOpacity, TextInput, Image, Modal, ActivityIndicator } from "react-native";
+import { View,  TouchableOpacity, TextInput, Image, Modal, ActivityIndicator } from "react-native";
+import Text from "../../../components/Text";
 import { SafeAreaView, } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Toast from "react-native-toast-message";
