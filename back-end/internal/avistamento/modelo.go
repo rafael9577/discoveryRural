@@ -38,6 +38,25 @@ type Avistamento struct {
 	DataHora  string   `json:"data_hora"`
 }
 
+// UltimoAvistamento representa o relato mais recente com o nome do animal.
+type UltimoAvistamento struct {
+	ID         int      `json:"id"`
+	AnimalID   int      `json:"animal_id"`
+	NomeAnimal string   `json:"nome_animal"`
+	Status     string   `json:"status"`
+	Latitude   float64  `json:"latitude"`
+	Longitude  float64  `json:"longitude"`
+	Precisao   *float64 `json:"precisao,omitempty"`
+	LocalNome  string   `json:"local_nome"`
+	DataHora   string   `json:"data_hora"`
+}
+
+// ResumoAvistamentos reúne o total de relatos válidos e o último registro.
+type ResumoAvistamentos struct {
+	TotalAvistamentos int                `json:"total_avistamentos"`
+	UltimoAvistamento *UltimoAvistamento `json:"ultimo_avistamento"`
+}
+
 // Entrada é o corpo aceito no registro de um novo avistamento.
 type Entrada struct {
 	AnimalID  int      `json:"animal_id"`

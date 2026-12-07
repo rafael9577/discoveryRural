@@ -123,6 +123,9 @@ func (s *Servico) AjustarReputacao(ctx context.Context, in AjusteReputacao) (flo
 }
 
 func (s *Servico) abrirSessao(ctx context.Context, u *Usuario) (*Autenticado, error) {
+	if u.Nivel <= 0 {
+		u.Nivel = 1
+	}
 	token, err := novoToken()
 	if err != nil {
 		return nil, falha.Interno("Erro ao criar sessão", err)
@@ -131,5 +134,13 @@ func (s *Servico) abrirSessao(ctx context.Context, u *Usuario) (*Autenticado, er
 	if err := s.sessoes.Criar(ctx, hashToken(token), u.ID, expira); err != nil {
 		return nil, falha.Interno("Erro ao criar sessão", err)
 	}
-	return &Autenticado{Token: token, Usuario: u}, nil
+	resumo := []ResumoUsuario{
+		{
+			XP:                u.XP,
+			Nivel:             u.Nivel,
+			TotalAvistamentos: u.TotalAvistamentos,
+			UltimoAvistamento: u.UltimoAvistamento,
+		},
+	}
+	return &Autenticado{Token: token, Usuario: u, ResumoUsuario: resumo}, nil
 }

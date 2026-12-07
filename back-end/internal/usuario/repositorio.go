@@ -79,6 +79,9 @@ func (r *RepositorioUsuariosSQL) BuscarCredencial(ctx context.Context, identific
 	if err != nil {
 		return nil, "", err
 	}
+	if err := preencherResumoAvistamentos(ctx, r.db, &u); err != nil {
+		return nil, "", err
+	}
 	return &u, hash, nil
 }
 
@@ -125,6 +128,9 @@ func (r *RepositorioSessoesSQL) BuscarUsuario(ctx context.Context, tokenHash str
 	if err != nil {
 		return nil, err
 	}
+	if err := preencherResumoAvistamentos(ctx, r.db, &u); err != nil {
+		return nil, err
+	}
 	return &u, nil
 }
 
@@ -136,4 +142,40 @@ func (r *RepositorioSessoesSQL) Remover(ctx context.Context, tokenHash string) e
 func (r *RepositorioSessoesSQL) RemoverExpiradas(ctx context.Context, agora int64) error {
 	_, err := r.db.ExecContext(ctx, "DELETE FROM sessoes WHERE expira_em < ?", agora)
 	return err
+}
+
+func preencherResumoAvistamentos(ctx context.Context, db *sql.DB, u *Usuario) error {
+	err := db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM relatos WHERE usuario_id = ? AND COALESCE(status, 'pendente') <> 'reprovado'`,
+		u.ID,
+	).Scan(&u.TotalAvistamentos)
+	if err != nil {
+		return err
+	}
+	if u.TotalAvistamentos == 0 {
+		return nil
+	}
+
+	var ult UltimoAvistamento
+	var precisao sql.NullFloat64
+	err = db.QueryRowContext(ctx, `
+		SELECT r.id, r.animal_id, COALESCE(a.nome_popular, ''), COALESCE(r.status, 'pendente'),
+		       r.latitude, r.longitude, r.precisao, COALESCE(r.local_nome, ''), COALESCE(r.data_hora, '')
+		FROM relatos r
+		LEFT JOIN animais a ON a.id = r.animal_id
+		WHERE r.usuario_id = ? AND COALESCE(r.status, 'pendente') <> 'reprovado'
+		ORDER BY r.data_hora DESC, r.id DESC
+		LIMIT 1`, u.ID,
+	).Scan(&ult.ID, &ult.AnimalID, &ult.NomeAnimal, &ult.Status, &ult.Latitude, &ult.Longitude, &precisao, &ult.LocalNome, &ult.DataHora)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if precisao.Valid {
+		ult.Precisao = &precisao.Float64
+	}
+	u.UltimoAvistamento = &ult
+	return nil
 }

@@ -2,15 +2,16 @@ package avistamento
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"discoveryrural/internal/falha"
 	"discoveryrural/internal/httpx"
 	"discoveryrural/internal/limitador"
-	"time"
 )
 
 type repoFalso struct{ inseridos []Novo }
@@ -25,6 +26,33 @@ func (r *repoFalso) Inserir(_ context.Context, n Novo) (int64, error) {
 func (r *repoFalso) Linhas(context.Context, int, int) ([]Linha, error) { return nil, nil }
 func (r *repoFalso) PontosPorAnimal(context.Context, int, int) (map[int][]Ponto, error) {
 	return nil, nil
+}
+func (r *repoFalso) ListarPorUsuario(context.Context, int64, int, int) ([]RegistroUsuario, error) {
+	return nil, nil
+}
+func (r *repoFalso) UltimoEResumo(_ context.Context, usuarioID *int64) (*ResumoAvistamentos, error) {
+	var filtrados []Novo
+	for _, n := range r.inseridos {
+		if usuarioID != nil {
+			if n.UsuarioID == nil || *n.UsuarioID != *usuarioID {
+				continue
+			}
+		}
+		filtrados = append(filtrados, n)
+	}
+	res := &ResumoAvistamentos{TotalAvistamentos: len(filtrados)}
+	if len(filtrados) > 0 {
+		ult := filtrados[len(filtrados)-1]
+		res.UltimoAvistamento = &UltimoAvistamento{
+			ID:        len(r.inseridos),
+			AnimalID:  ult.AnimalID,
+			Status:    "pendente",
+			Latitude:  ult.Latitude,
+			Longitude: ult.Longitude,
+			LocalNome: ult.LocalNome,
+		}
+	}
+	return res, nil
 }
 
 type animaisFalsos map[int]bool
@@ -54,10 +82,6 @@ func TestValidar(t *testing.T) {
 			}
 		})
 	}
-}
-
-func (r *repoFalso) ListarPorUsuario(context.Context, int64, int, int) ([]RegistroUsuario, error) {
-	return nil, nil
 }
 
 func TestLocalNomeEhAparadoETruncado(t *testing.T) {
@@ -111,5 +135,53 @@ func TestHandlerLimitaPostsSeguidos(t *testing.T) {
 	}
 	if w := enviar(); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("segundo POST deveria ser 429, veio %d", w.Code)
+	}
+}
+
+func TestHandlerUltimoAvistamento(t *testing.T) {
+	uid1 := int64(1)
+	uid2 := int64(2)
+	repo := &repoFalso{
+		inseridos: []Novo{
+			{AnimalID: 1, UsuarioID: &uid1, Latitude: -8.01, Longitude: -34.94, LocalNome: "Biblioteca"},
+			{AnimalID: 2, UsuarioID: &uid2, Latitude: -8.02, Longitude: -34.95, LocalNome: "CEGOE"},
+		},
+	}
+	servico := NovoServico(repo, animaisFalsos{1: true, 2: true})
+	h := NovoHandler(servico, limitador.Novo(10, time.Minute), httpx.ExtratorIP{})
+	h.ConfigurarGamificacao(httpx.NovoAdmin("admin"), func(r *http.Request) (int64, bool) {
+		if r.Header.Get("Authorization") == "Bearer token-user-1" {
+			return 1, true
+		}
+		return 0, false
+	})
+
+	mux := http.NewServeMux()
+	h.Registrar(mux)
+
+	reqAuth := httptest.NewRequest(http.MethodGet, "/api/avistamento/ultimo", nil)
+	reqAuth.Header.Set("Authorization", "Bearer token-user-1")
+	wAuth := httptest.NewRecorder()
+	mux.ServeHTTP(wAuth, reqAuth)
+	if wAuth.Code != http.StatusOK {
+		t.Fatalf("status inesperado: %d", wAuth.Code)
+	}
+	var resAuth ResumoAvistamentos
+	if err := json.Unmarshal(wAuth.Body.Bytes(), &resAuth); err != nil {
+		t.Fatal(err)
+	}
+	if resAuth.TotalAvistamentos != 1 || resAuth.UltimoAvistamento == nil || resAuth.UltimoAvistamento.LocalNome != "Biblioteca" {
+		t.Fatalf("resumo autenticado inesperado: %+v", resAuth)
+	}
+
+	reqGeral := httptest.NewRequest(http.MethodGet, "/api/avistamento/ultimo", nil)
+	wGeral := httptest.NewRecorder()
+	mux.ServeHTTP(wGeral, reqGeral)
+	var resGeral ResumoAvistamentos
+	if err := json.Unmarshal(wGeral.Body.Bytes(), &resGeral); err != nil {
+		t.Fatal(err)
+	}
+	if resGeral.TotalAvistamentos != 2 || resGeral.UltimoAvistamento == nil || resGeral.UltimoAvistamento.LocalNome != "CEGOE" {
+		t.Fatalf("resumo geral inesperado: %+v", resGeral)
 	}
 }

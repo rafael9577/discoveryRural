@@ -28,6 +28,7 @@ func (h *Handler) ConfigurarGamificacao(admin *httpx.Admin, autenticar func(*htt
 
 func (h *Handler) Registrar(mux *http.ServeMux) {
 	mux.HandleFunc("/api/avistamento", httpx.PermitirMetodos(h.avistamento, http.MethodGet, http.MethodPost))
+	mux.HandleFunc("/api/avistamento/ultimo", httpx.PermitirMetodos(h.ultimo, http.MethodGet))
 	mux.HandleFunc("/api/avistamentos", httpx.PermitirMetodos(h.listar, http.MethodGet))
 	if h.admin != nil {
 		mux.HandleFunc("/api/avistamento/validar", httpx.PermitirMetodos(h.admin.Exigir(h.validar), http.MethodPost))
@@ -41,6 +42,21 @@ func (h *Handler) avistamento(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.buscar(w, r)
+}
+
+func (h *Handler) ultimo(w http.ResponseWriter, r *http.Request) {
+	var uidPtr *int64
+	if h.autenticar != nil && r.URL.Query().Get("geral") != "true" {
+		if uid, ok := h.autenticar(r); ok && uid > 0 {
+			uidPtr = &uid
+		}
+	}
+	resumo, err := h.servico.ResumoUltimo(r.Context(), uidPtr)
+	if err != nil {
+		httpx.EscreverFalha(w, err)
+		return
+	}
+	httpx.EscreverJSON(w, http.StatusOK, resumo)
 }
 
 func (h *Handler) buscar(w http.ResponseWriter, r *http.Request) {

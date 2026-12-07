@@ -37,6 +37,10 @@ func (s *Servico) Buscar(ctx context.Context, id int) (*Avistamento, error) {
 	return s.repo.BuscarPorID(ctx, id)
 }
 
+func (s *Servico) ResumoUltimo(ctx context.Context, usuarioID *int64) (*ResumoAvistamentos, error) {
+	return s.repo.UltimoEResumo(ctx, usuarioID)
+}
+
 func (s *Servico) Registrar(ctx context.Context, in Entrada) (*Criado, error) {
 	novo, err := validar(in)
 	if err != nil {
@@ -245,7 +249,6 @@ func validar(in Entrada) (Novo, error) {
 	}, nil
 }
 
-//Anti-autovalidação.
 func (s *Servico) ListarPorUsuario(ctx context.Context, usuarioID int64, limite, offset int) ([]RegistroUsuario, error) {
 	return s.repo.ListarPorUsuario(ctx, usuarioID, limite, offset)
 }
