@@ -27,7 +27,7 @@ func (r *repoUsuariosFalso) Criar(_ context.Context, n NovoUsuario) (*Usuario, e
 		return nil, falha.Conflito("Nome de usuário já em uso")
 	}
 	r.proximo++
-	u := &Usuario{ID: r.proximo, NomeUsuario: n.NomeUsuario, CPF: n.CPF, Email: n.Email, Reputacao: 5}
+	u := &Usuario{ID: r.proximo, NomeUsuario: n.NomeUsuario, CPF: n.CPF, Email: n.Email, Reputacao: 5, XP: 0, Nivel: 1}
 	r.porNome[n.NomeUsuario] = u
 	r.hashes[n.NomeUsuario] = n.SenhaHash
 	return u, nil
@@ -137,6 +137,9 @@ func TestCadastrarMascaraCPFENormalizaEmail(t *testing.T) {
 	if res.Usuario.Email != "felipe@exemplo.com" {
 		t.Errorf("e-mail deveria ser minúsculo, veio %q", res.Usuario.Email)
 	}
+	if len(res.ResumoUsuario) != 1 || res.ResumoUsuario[0].Nivel != 1 || res.ResumoUsuario[0].XP != 0 {
+		t.Errorf("resumo_usuario inicial inesperado: %+v", res.ResumoUsuario)
+	}
 }
 
 func TestLoginPorUsuarioOuEmailESenhaErrada(t *testing.T) {
@@ -146,8 +149,12 @@ func TestLoginPorUsuarioOuEmailESenhaErrada(t *testing.T) {
 	}
 
 	for _, ident := range []string{"felipe_01", "felipe@exemplo.com"} {
-		if _, err := s.Entrar(context.Background(), Credenciais{ident, "senha-forte-123"}); err != nil {
+		auth, err := s.Entrar(context.Background(), Credenciais{ident, "senha-forte-123"})
+		if err != nil {
 			t.Errorf("login com %q falhou: %v", ident, err)
+		}
+		if len(auth.ResumoUsuario) != 1 || auth.ResumoUsuario[0].Nivel != 1 {
+			t.Errorf("resumo_usuario no login inesperado: %+v", auth.ResumoUsuario)
 		}
 	}
 	for _, c := range []Credenciais{{"felipe_01", "errada-errada"}, {"naoexiste", "senha-forte-123"}} {

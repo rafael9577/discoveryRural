@@ -15,6 +15,7 @@ type Repositorio interface {
 	Linhas(ctx context.Context, animalID, limite int) ([]Linha, error)
 	PontosPorAnimal(ctx context.Context, animalID, limite int) (map[int][]Ponto, error)
 	ListarPorUsuario(ctx context.Context, usuarioID int64, limite, offset int) ([]RegistroUsuario, error)
+	UltimoEResumo(ctx context.Context, usuarioID *int64) (*ResumoAvistamentos, error)
 }
 
 // RepositorioSQL implementa Repositorio sobre database/sql.
@@ -181,4 +182,46 @@ func (r *RepositorioSQL) ListarPorUsuario(ctx context.Context, usuarioID int64, 
 		return nil, falha.Interno("Erro ao consultar histórico", err)
 	}
 	return lista, nil
+}
+
+func (r *RepositorioSQL) UltimoEResumo(ctx context.Context, usuarioID *int64) (*ResumoAvistamentos, error) {
+	filtro := "COALESCE(r.status, 'pendente') <> 'reprovado'"
+	args := []any{}
+	if usuarioID != nil && *usuarioID > 0 {
+		filtro += " AND r.usuario_id = ?"
+		args = append(args, *usuarioID)
+	}
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM relatos r WHERE "+filtro, args...).Scan(&total); err != nil {
+		return nil, falha.Interno("Erro ao contar avistamentos", err)
+	}
+
+	resumo := &ResumoAvistamentos{TotalAvistamentos: total}
+	if total == 0 {
+		return resumo, nil
+	}
+
+	var u UltimoAvistamento
+	var precisao sql.NullFloat64
+	err := r.db.QueryRowContext(ctx, `
+		SELECT r.id, r.animal_id, COALESCE(a.nome_popular, ''), COALESCE(r.status, 'pendente'),
+		       r.latitude, r.longitude, r.precisao, COALESCE(r.local_nome, ''), COALESCE(r.data_hora, '')
+		FROM relatos r
+		LEFT JOIN animais a ON a.id = r.animal_id
+		WHERE `+filtro+`
+		ORDER BY r.data_hora DESC, r.id DESC
+		LIMIT 1`, args...,
+	).Scan(&u.ID, &u.AnimalID, &u.NomeAnimal, &u.Status, &u.Latitude, &u.Longitude, &precisao, &u.LocalNome, &u.DataHora)
+	if errors.Is(err, sql.ErrNoRows) {
+		return resumo, nil
+	}
+	if err != nil {
+		return nil, falha.Interno("Erro ao consultar último avistamento", err)
+	}
+	if precisao.Valid {
+		u.Precisao = &precisao.Float64
+	}
+	resumo.UltimoAvistamento = &u
+	return resumo, nil
 }
